@@ -48,7 +48,7 @@ Instead of spending Monday mornings wrestling with messy spreadsheets, a buyer o
    Calculates every buyer metric safely (without crashing on zero-sale items) and generates the reorder and markdown action lists.
 
 4. **Interactive Dashboard (`app.py`)**  
-   - **Sidebar:** Switch between **Light** and **Dark** themes, filter by *Category*, *Season*, and *Price Tier*, regenerate demo data, or upload your own CSVs.
+   - **Sidebar:** Switch between **Light** and **Dark** themes, toggle currency between **INR (₹)** (auto-converted using live USD → INR web exchange rates with Lakh/Crore formatting) and **USD ($)**, filter by *Category*, *Season*, and *Price Tier*, regenerate demo data, or upload your own CSVs.
    - **Top KPI Strip:** Shows Total Revenue, Gross Margin %, Portfolio Sell-Through %, At-Risk Stockout Revenue, and Trapped Dead Stock Capital.
    - **3 Action Tabs:** `01 / Stockout Prevention`, `02 / Dead Stock & Markdown`, and `03 / Assortment & GMROI`.
 

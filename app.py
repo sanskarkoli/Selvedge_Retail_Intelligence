@@ -2,9 +2,11 @@
 
 from datetime import date
 import html
+import json
 from pathlib import Path
 import sys
 import time
+import urllib.request
 import numpy as np
 import pandas as pd
 import plotly.express as px
@@ -396,7 +398,7 @@ def inject_swiss_styles(t: dict[str, str]) -> None:
             font-weight: 600 !important;
         }}
 
-        /* Labels, Sliders & Alerts */
+        /* Labels, Sliders, Inputs & Alerts */
         .stSlider label, .stRadio label, .stMultiSelect label {{
             color: {t['ink']} !important;
             font-weight: 500;
@@ -513,7 +515,72 @@ def load_sku_metrics(
     )
 
 
-def render_sidebar(options: dict[str, list[str]]) -> tuple[str, list[str], list[str], list[str]]:
+DEFAULT_USD_TO_INR = 85.0
+
+
+@st.cache_data(ttl=3600, show_spinner=False)
+def fetch_usd_to_inr_rate() -> tuple[float, bool]:
+    """Fetch the live USD -> INR rate, falling back to DEFAULT_USD_TO_INR offline."""
+    endpoints = [
+        ("https://api.frankfurter.app/latest?from=USD&to=INR", ("rates", "INR")),
+        ("https://open.er-api.com/v6/latest/USD", ("rates", "INR")),
+    ]
+    for url, path in endpoints:
+        try:
+            req = urllib.request.Request(url, headers={"User-Agent": "SELVEDGE/1.0"})
+            with urllib.request.urlopen(req, timeout=4) as resp:
+                payload = json.loads(resp.read().decode("utf-8"))
+            val = payload
+            for key in path:
+                val = val[key]
+            rate = float(val)
+            if 10.0 <= rate <= 500.0:
+                return round(rate, 2), True
+        except Exception:
+            continue
+    return DEFAULT_USD_TO_INR, False
+
+
+def format_inr_commas(value: float) -> str:
+    sign = "-" if value < 0 else ""
+    s = str(int(round(abs(value))))
+    if len(s) <= 3:
+        return f"{sign}₹{s}"
+    last3, rest = s[-3:], s[:-3]
+    parts = []
+    while len(rest) > 2:
+        parts.append(rest[-2:])
+        rest = rest[:-2]
+    if rest:
+        parts.append(rest)
+    return f"{sign}₹{','.join(reversed(parts))},{last3}"
+
+
+def format_money(usd_value: float, currency: str, fx_rate: float) -> str:
+    amount = float(usd_value) * (fx_rate if currency == "INR" else 1.0)
+    if currency == "USD":
+        return f"${amount:,.0f}"
+    abs_val = abs(amount)
+    sign = "-" if amount < 0 else ""
+    if abs_val >= 1e7:
+        return f"{sign}₹{abs_val / 1e7:.2f} Cr"
+    if abs_val >= 1e5:
+        return f"{sign}₹{abs_val / 1e5:.2f} L"
+    return format_inr_commas(amount)
+
+
+def scale_money_cols(df: pd.DataFrame, cols: list[str], factor: float) -> pd.DataFrame:
+    out = df.copy()
+    if factor != 1.0:
+        for col in cols:
+            if col in out.columns:
+                out[col] = (out[col].astype(float) * factor).round(2)
+    return out
+
+
+def render_sidebar(
+    options: dict[str, list[str]],
+) -> tuple[str, str, list[str], list[str], list[str]]:
     with st.sidebar:
         st.markdown("**APPEARANCE**")
         theme_name = st.radio(
@@ -522,6 +589,15 @@ def render_sidebar(options: dict[str, list[str]]) -> tuple[str, list[str], list[
             horizontal=True,
             label_visibility="collapsed",
         )
+
+        st.markdown("**CURRENCY**")
+        currency_label = st.radio(
+            "Currency",
+            options=["INR (₹)", "USD ($)"],
+            horizontal=True,
+            label_visibility="collapsed",
+        )
+        currency = "INR" if currency_label.startswith("INR") else "USD"
 
         st.divider()
         st.markdown("**ASSORTMENT FILTERS**")
@@ -579,7 +655,7 @@ def render_sidebar(options: dict[str, list[str]]) -> tuple[str, list[str], list[
                     ) as exc:
                         st.error(f"CSV validation error: {exc}")
 
-    return theme_name, selected_cats, selected_seasons, selected_tiers
+    return theme_name, currency, selected_cats, selected_seasons, selected_tiers
 
 
 def style_swiss_chart(fig: go.Figure, t: dict[str, str]) -> go.Figure:
@@ -625,10 +701,15 @@ def style_swiss_chart(fig: go.Figure, t: dict[str, str]) -> go.Figure:
     return fig
 
 
-def render_kpi_strip(kpis: dict[str, float | int]) -> None:
+def render_kpi_strip(kpis: dict[str, float | int], currency: str, fx_rate: float) -> None:
     c1, c2, c3, c4, c5 = st.columns(5)
     with c1:
-        render_kpi_cell("01", "Total Revenue", f"${kpis['total_revenue']:,.0f}", f"{kpis['total_units_sold']:,} units sold")
+        render_kpi_cell(
+            "01",
+            "Total Revenue",
+            format_money(kpis["total_revenue"], currency, fx_rate),
+            f"{kpis['total_units_sold']:,} units sold",
+        )
     with c2:
         render_kpi_cell("02", "Gross Margin", f"{kpis['overall_gross_margin_pct']:.1f}%", f"GMROI {kpis['overall_gmroi']:.2f}x")
     with c3:
@@ -637,7 +718,7 @@ def render_kpi_strip(kpis: dict[str, float | int]) -> None:
         render_kpi_cell(
             "04",
             "At-Risk Stockout",
-            f"${kpis['at_risk_stockout_revenue']:,.0f}",
+            format_money(kpis["at_risk_stockout_revenue"], currency, fx_rate),
             f"{kpis['urgent_reorder_count']} urgent reorders",
             accent="vermilion",
             sub_tone="vermilion" if kpis["urgent_reorder_count"] > 0 else "neutral",
@@ -646,14 +727,17 @@ def render_kpi_strip(kpis: dict[str, float | int]) -> None:
         render_kpi_cell(
             "05",
             "Dead Stock Capital",
-            f"${kpis['trapped_dead_stock_capital']:,.0f}",
+            format_money(kpis["trapped_dead_stock_capital"], currency, fx_rate),
             f"{kpis['markdown_candidate_count']} slow-movers",
             accent="amber",
             sub_tone="amber" if kpis["markdown_candidate_count"] > 0 else "neutral",
         )
 
 
-def render_stockout_tab(sku_df: pd.DataFrame) -> None:
+def render_stockout_tab(sku_df: pd.DataFrame, currency: str, fx_rate: float) -> None:
+    factor = fx_rate if currency == "INR" else 1.0
+    col_fmt = "₹%.2f" if currency == "INR" else "dollar"
+
     st.markdown('<div class="section-heading">01 / Urgent Reorder Queue</div>', unsafe_allow_html=True)
     st.markdown(
         '<div class="section-note">'
@@ -680,7 +764,7 @@ def render_stockout_tab(sku_df: pd.DataFrame) -> None:
         render_kpi_cell(
             "R2",
             "At-Risk Revenue",
-            f"${urgent['estimated_lost_revenue'].sum():,.0f}",
+            format_money(float(urgent["estimated_lost_revenue"].sum()), currency, fx_rate),
             "If delayed",
             accent="vermilion",
             sub_tone="vermilion",
@@ -689,7 +773,13 @@ def render_stockout_tab(sku_df: pd.DataFrame) -> None:
     with c3:
         render_kpi_cell("R3", "Reorder Units", f"{int(urgent['suggested_reorder_qty'].sum()):,}", "6-week demand target", muted=True)
     with c4:
-        render_kpi_cell("R4", "Est. PO Cost", f"${urgent['estimated_po_cost'].sum():,.0f}", "Wholesale cost", muted=True)
+        render_kpi_cell(
+            "R4",
+            "Est. PO Cost",
+            format_money(float(urgent["estimated_po_cost"].sum()), currency, fx_rate),
+            "Wholesale cost",
+            muted=True,
+        )
 
     export_cols = [
         "sku_id", "style_name", "category", "price_tier", "season",
@@ -697,12 +787,20 @@ def render_stockout_tab(sku_df: pd.DataFrame) -> None:
         "avg_weekly_units", "sell_through_pct", "wos", "lead_time_days",
         "suggested_reorder_qty", "estimated_po_cost", "estimated_lost_revenue",
     ]
+    urgent_disp = scale_money_cols(
+        urgent,
+        ["cost_price", "retail_price", "estimated_po_cost", "estimated_lost_revenue"],
+        factor,
+    )
+    export_df = urgent_disp[export_cols].copy()
+    export_df.insert(5, "currency", currency)
+
     with c5:
         st.markdown("<div style='height: 1.25rem;'></div>", unsafe_allow_html=True)
         st.download_button(
-            label="Export Reorder PO (.csv)",
-            data=urgent[export_cols].to_csv(index=False).encode("utf-8"),
-            file_name=f"selvedge_reorder_po_{date.today().isoformat()}.csv",
+            label=f"Export Reorder PO ({currency} .csv)",
+            data=export_df.to_csv(index=False).encode("utf-8"),
+            file_name=f"selvedge_reorder_po_{currency}_{date.today().isoformat()}.csv",
             mime="text/csv",
             type="primary",
             width="stretch",
@@ -715,7 +813,7 @@ def render_stockout_tab(sku_df: pd.DataFrame) -> None:
         "on_order_qty", "suggested_reorder_qty", "estimated_po_cost", "estimated_lost_revenue",
     ]
     st.dataframe(
-        urgent[table_cols],
+        urgent_disp[table_cols],
         hide_index=True,
         width="stretch",
         column_config={
@@ -729,13 +827,17 @@ def render_stockout_tab(sku_df: pd.DataFrame) -> None:
             "on_hand_qty": st.column_config.NumberColumn("On Hand", format="%d"),
             "on_order_qty": st.column_config.NumberColumn("On Order", format="%d"),
             "suggested_reorder_qty": st.column_config.NumberColumn("Reorder Qty", format="%d"),
-            "estimated_po_cost": st.column_config.NumberColumn("Est. PO Cost", format="dollar"),
-            "estimated_lost_revenue": st.column_config.NumberColumn("At-Risk Rev", format="dollar"),
+            "estimated_po_cost": st.column_config.NumberColumn("Est. PO Cost", format=col_fmt),
+            "estimated_lost_revenue": st.column_config.NumberColumn("At-Risk Rev", format=col_fmt),
         },
     )
 
 
-def render_markdown_tab(sku_df: pd.DataFrame, t: dict[str, str]) -> None:
+def render_markdown_tab(sku_df: pd.DataFrame, t: dict[str, str], currency: str, fx_rate: float) -> None:
+    factor = fx_rate if currency == "INR" else 1.0
+    col_fmt = "₹%.2f" if currency == "INR" else "dollar"
+    axis_unit = "INR (₹)" if currency == "INR" else "USD ($)"
+
     st.markdown('<div class="section-heading">02 / Dead Stock & Clearance Simulator</div>', unsafe_allow_html=True)
     st.markdown(
         '<div class="section-note">'
@@ -769,7 +871,7 @@ def render_markdown_tab(sku_df: pd.DataFrame, t: dict[str, str]) -> None:
         render_kpi_cell(
             "M1",
             "Trapped Capital",
-            f"${summary['current_trapped_capital']:,.0f}",
+            format_money(summary["current_trapped_capital"], currency, fx_rate),
             f"{summary['total_on_hand_units']:,} slow units at cost",
             accent="amber",
             sub_tone="amber",
@@ -779,7 +881,7 @@ def render_markdown_tab(sku_df: pd.DataFrame, t: dict[str, str]) -> None:
         render_kpi_cell(
             "M2",
             "Recovered Cash",
-            f"${summary['recovered_cash']:,.0f}",
+            format_money(summary["recovered_cash"], currency, fx_rate),
             f"{summary['total_cleared_units']:,} projected units cleared",
             accent="mint",
             sub_tone="mint",
@@ -789,8 +891,8 @@ def render_markdown_tab(sku_df: pd.DataFrame, t: dict[str, str]) -> None:
         render_kpi_cell(
             "M3",
             "Remaining Trapped",
-            f"${summary['remaining_trapped_capital']:,.0f}",
-            f"Cost freed: ${summary['capital_freed_cost']:,.0f}",
+            format_money(summary["remaining_trapped_capital"], currency, fx_rate),
+            f"Cost freed: {format_money(summary['capital_freed_cost'], currency, fx_rate)}",
             muted=True,
         )
     with m4:
@@ -809,14 +911,16 @@ def render_markdown_tab(sku_df: pd.DataFrame, t: dict[str, str]) -> None:
         )
 
     st.markdown('<div class="chart-label">Working Capital Recovery</div>', unsafe_allow_html=True)
+    raw_amounts = [
+        summary["current_trapped_capital"],
+        summary["recovered_cash"],
+        summary["remaining_trapped_capital"],
+    ]
     cap_df = pd.DataFrame(
         {
             "Bucket": ["Current Trapped Capital", "Projected Recovered Cash", "Remaining Trapped Capital"],
-            "Amount": [
-                summary["current_trapped_capital"],
-                summary["recovered_cash"],
-                summary["remaining_trapped_capital"],
-            ],
+            "Amount": [round(v * factor, 2) for v in raw_amounts],
+            "Label": [format_money(v, currency, fx_rate) for v in raw_amounts],
         }
     )
     fig_cap = px.bar(
@@ -825,7 +929,7 @@ def render_markdown_tab(sku_df: pd.DataFrame, t: dict[str, str]) -> None:
         y="Bucket",
         orientation="h",
         color="Bucket",
-        text=cap_df["Amount"].map(lambda v: f"${v:,.0f}"),
+        text="Label",
         color_discrete_map={
             "Current Trapped Capital": t["accent_amber"],
             "Projected Recovered Cash": t["accent_mint"],
@@ -837,10 +941,10 @@ def render_markdown_tab(sku_df: pd.DataFrame, t: dict[str, str]) -> None:
     max_amt = float(cap_df["Amount"].max()) if not cap_df.empty else 0.0
     fig_cap.update_layout(
         height=220,
-        margin=dict(t=14, b=28, l=20, r=72),
-        xaxis_title="USD ($)",
+        margin=dict(t=14, b=28, l=20, r=76),
+        xaxis_title=axis_unit,
         yaxis_title="",
-        xaxis_range=[0, max(100.0, max_amt * 1.2)],
+        xaxis_range=[0, max(100.0, max_amt * 1.22)],
     )
     fig_cap.update_yaxes(automargin=True)
     st.plotly_chart(fig_cap, width="stretch", theme=None)
@@ -850,8 +954,13 @@ def render_markdown_tab(sku_df: pd.DataFrame, t: dict[str, str]) -> None:
         "on_hand_qty", "sell_through_pct", "dead_stock_value", "retail_price",
         "discounted_price", "projected_cleared_units", "recovered_cash", "post_markdown_gm_pct",
     ]
+    sim_disp = scale_money_cols(
+        sim_df,
+        ["dead_stock_value", "retail_price", "discounted_price", "recovered_cash"],
+        factor,
+    )
     st.dataframe(
-        sim_df[md_cols],
+        sim_disp[md_cols],
         hide_index=True,
         width="stretch",
         column_config={
@@ -862,24 +971,29 @@ def render_markdown_tab(sku_df: pd.DataFrame, t: dict[str, str]) -> None:
             "days_on_floor": st.column_config.NumberColumn("Days on Floor", format="%d"),
             "on_hand_qty": st.column_config.NumberColumn("On Hand", format="%d"),
             "sell_through_pct": st.column_config.NumberColumn("Sell-Through", format="%.1f%%"),
-            "dead_stock_value": st.column_config.NumberColumn("Trapped Capital", format="dollar"),
-            "retail_price": st.column_config.NumberColumn("Orig. Retail", format="dollar"),
-            "discounted_price": st.column_config.NumberColumn("Promo Price", format="dollar"),
+            "dead_stock_value": st.column_config.NumberColumn("Trapped Capital", format=col_fmt),
+            "retail_price": st.column_config.NumberColumn("Orig. Retail", format=col_fmt),
+            "discounted_price": st.column_config.NumberColumn("Promo Price", format=col_fmt),
             "projected_cleared_units": st.column_config.NumberColumn("Cleared Units", format="%d"),
-            "recovered_cash": st.column_config.NumberColumn("Recovered Cash", format="dollar"),
+            "recovered_cash": st.column_config.NumberColumn("Recovered Cash", format=col_fmt),
             "post_markdown_gm_pct": st.column_config.NumberColumn("Post-MD GM", format="%.1f%%"),
         },
     )
 
+    md_export = sim_disp[md_cols].copy()
+    md_export.insert(4, "currency", currency)
     st.download_button(
-        label=f"Export Markdown Plan ({discount_pct}% Off / +{lift_pct}% Lift .csv)",
-        data=sim_df[md_cols].to_csv(index=False).encode("utf-8"),
-        file_name=f"selvedge_markdown_plan_{discount_pct}pct_{date.today().isoformat()}.csv",
+        label=f"Export Markdown Plan ({discount_pct}% Off / +{lift_pct}% Lift · {currency} .csv)",
+        data=md_export.to_csv(index=False).encode("utf-8"),
+        file_name=f"selvedge_markdown_plan_{discount_pct}pct_{currency}_{date.today().isoformat()}.csv",
         mime="text/csv",
     )
 
 
-def render_assortment_tab(sku_df: pd.DataFrame, t: dict[str, str]) -> None:
+def render_assortment_tab(sku_df: pd.DataFrame, t: dict[str, str], currency: str, fx_rate: float) -> None:
+    factor = fx_rate if currency == "INR" else 1.0
+    col_fmt = "₹%.2f" if currency == "INR" else "dollar"
+
     st.markdown('<div class="section-heading">03 / Assortment & GMROI Matrix</div>', unsafe_allow_html=True)
     st.markdown(
         '<div class="chart-label">Sell-Through Rate (%) vs. GMROI — Sized by Revenue</div>',
@@ -888,6 +1002,7 @@ def render_assortment_tab(sku_df: pd.DataFrame, t: dict[str, str]) -> None:
 
     scatter = sku_df.copy()
     scatter["bubble_size"] = np.maximum(scatter["revenue"], 200.0)
+    scatter["revenue_label"] = scatter["revenue"].map(lambda v: format_money(v, currency, fx_rate))
     scatter["wos_display"] = scatter["wos"].apply(lambda v: "N/A (0 sales)" if pd.isna(v) else f"{v:.1f} wks")
 
     cat_palette = [
@@ -906,11 +1021,12 @@ def render_assortment_tab(sku_df: pd.DataFrame, t: dict[str, str]) -> None:
         color="category",
         color_discrete_sequence=cat_palette,
         hover_name="style_name",
+        labels={"revenue_label": f"Revenue ({currency})", "wos_display": "WOS"},
         hover_data={
             "sku_id": True,
             "price_tier": True,
             "assortment_quadrant": True,
-            "revenue": ":$,.2f",
+            "revenue_label": True,
             "gross_margin_pct": ":.1f",
             "wos_display": True,
             "bubble_size": False,
@@ -993,8 +1109,13 @@ def render_assortment_tab(sku_df: pd.DataFrame, t: dict[str, str]) -> None:
         "urgent_reorder_count", "markdown_candidate_count",
         "estimated_lost_revenue", "dead_stock_value",
     ]
+    cat_disp = scale_money_cols(
+        cat_summary,
+        ["revenue", "estimated_lost_revenue", "dead_stock_value"],
+        factor,
+    )
     st.dataframe(
-        cat_summary[score_cols],
+        cat_disp[score_cols],
         hide_index=True,
         width="stretch",
         column_config={
@@ -1002,15 +1123,15 @@ def render_assortment_tab(sku_df: pd.DataFrame, t: dict[str, str]) -> None:
             "sku_count": st.column_config.NumberColumn("SKUs", format="%d"),
             "units_sold": st.column_config.NumberColumn("Units Sold", format="%d"),
             "on_hand_qty": st.column_config.NumberColumn("On Hand", format="%d"),
-            "revenue": st.column_config.NumberColumn("Revenue", format="dollar"),
+            "revenue": st.column_config.NumberColumn("Revenue", format=col_fmt),
             "sell_through_pct": st.column_config.NumberColumn("Sell-Through", format="%.1f%%"),
             "gross_margin_pct": st.column_config.NumberColumn("Gross Margin", format="%.1f%%"),
             "gmroi": st.column_config.NumberColumn("GMROI", format="%.2fx"),
             "avg_wos": st.column_config.NumberColumn("Avg WOS", format="%.1f"),
             "urgent_reorder_count": st.column_config.NumberColumn("Urgent SKUs", format="%d"),
             "markdown_candidate_count": st.column_config.NumberColumn("Markdown SKUs", format="%d"),
-            "estimated_lost_revenue": st.column_config.NumberColumn("At-Risk Rev", format="dollar"),
-            "dead_stock_value": st.column_config.NumberColumn("Trapped Capital", format="dollar"),
+            "estimated_lost_revenue": st.column_config.NumberColumn("At-Risk Rev", format=col_fmt),
+            "dead_stock_value": st.column_config.NumberColumn("Trapped Capital", format=col_fmt),
         },
     )
 
@@ -1018,7 +1139,8 @@ def render_assortment_tab(sku_df: pd.DataFrame, t: dict[str, str]) -> None:
 def main() -> None:
     ensure_database_bootstrapped()
     options = load_filter_options()
-    theme_name, selected_cats, selected_seasons, selected_tiers = render_sidebar(options)
+    theme_name, currency, selected_cats, selected_seasons, selected_tiers = render_sidebar(options)
+    fx_rate, is_live_fx = fetch_usd_to_inr_rate() if currency == "INR" else (DEFAULT_USD_TO_INR, False)
 
     theme = THEMES[theme_name]
     inject_swiss_styles(theme)
@@ -1029,6 +1151,7 @@ def main() -> None:
     cat_txt = "ALL" if len(selected_cats) == len(options.get("categories", [])) else ", ".join(selected_cats) or "NONE"
     sea_txt = "ALL" if len(selected_seasons) == len(options.get("seasons", [])) else ", ".join(selected_seasons) or "NONE"
     tier_txt = "ALL" if len(selected_tiers) == len(options.get("price_tiers", [])) else ", ".join(selected_tiers) or "NONE"
+    curr_txt = f"INR (₹ · {fx_rate:.2f}/USD · {'LIVE' if is_live_fx else 'EST'})" if currency == "INR" else "USD ($)"
 
     if not selected_cats or not selected_seasons or not selected_tiers:
         st.markdown(
@@ -1041,7 +1164,7 @@ def main() -> None:
                 </div>
                 <div class="swiss-meta-grid">
                     <div><span class="meta-label">Window</span><span class="meta-val">90D POS</span></div>
-                    <div><span class="meta-label">Theme</span><span class="meta-val">{html.escape(theme_name.upper())}</span></div>
+                    <div><span class="meta-label">Currency</span><span class="meta-val">{html.escape(curr_txt)}</span></div>
                 </div>
             </div>
             """,
@@ -1063,8 +1186,8 @@ def main() -> None:
             <div class="swiss-meta-grid">
                 <div><span class="meta-label">Categories</span><span class="meta-val">{html.escape(cat_txt)}</span></div>
                 <div><span class="meta-label">Seasons</span><span class="meta-val">{html.escape(sea_txt)}</span></div>
-                <div><span class="meta-label">Price Tiers</span><span class="meta-val">{html.escape(tier_txt)}</span></div>
-                <div><span class="meta-label">Assortment</span><span class="meta-val">{len(sku_df)} SKUs · 90D POS</span></div>
+                <div><span class="meta-label">Currency</span><span class="meta-val">{html.escape(curr_txt)}</span></div>
+                <div><span class="meta-label">Assortment</span><span class="meta-val">{len(sku_df)} SKUs · {html.escape(tier_txt)}</span></div>
             </div>
         </div>
         """,
@@ -1076,7 +1199,7 @@ def main() -> None:
         return
 
     kpis = get_kpi_summary(sku_df)
-    render_kpi_strip(kpis)
+    render_kpi_strip(kpis, currency, fx_rate)
     st.markdown("<div style='height: 0.75rem;'></div>", unsafe_allow_html=True)
 
     tab1, tab2, tab3 = st.tabs(
@@ -1087,11 +1210,11 @@ def main() -> None:
         ]
     )
     with tab1:
-        render_stockout_tab(sku_df)
+        render_stockout_tab(sku_df, currency, fx_rate)
     with tab2:
-        render_markdown_tab(sku_df, theme)
+        render_markdown_tab(sku_df, theme, currency, fx_rate)
     with tab3:
-        render_assortment_tab(sku_df, theme)
+        render_assortment_tab(sku_df, theme, currency, fx_rate)
 
 
 if __name__ == "__main__":
