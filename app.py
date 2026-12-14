@@ -1,0 +1,1072 @@
+"""SELVEDGE — Retail Sales & Inventory Intelligence Buyer Workbench."""
+
+from datetime import date
+import html
+import time
+import numpy as np
+import pandas as pd
+import plotly.express as px
+import plotly.graph_objects as go
+import streamlit as st
+
+from src.ingest import (
+    DEFAULT_DATA_DIR,
+    DEFAULT_DB_PATH,
+    database_has_data,
+    ingest_dataframes,
+    ingest_from_csv,
+)
+from src.metrics import (
+    QUADRANT_GMROI_BENCHMARK,
+    QUADRANT_STR_BENCHMARK,
+    get_category_summary,
+    get_filter_options,
+    get_kpi_summary,
+    get_price_tier_summary,
+    get_sku_metrics,
+    simulate_markdown,
+)
+from src.mock_generator import generate_mock_data
+
+st.set_page_config(
+    page_title="SELVEDGE | Retail Sales & Inventory Intelligence",
+    layout="wide",
+    initial_sidebar_state="expanded",
+)
+
+THEMES = {
+    "Light": {
+        "bg": "#F5F5F2",
+        "surface": "#FFFFFF",
+        "surface_alt": "#ECECE7",
+        "ink": "#111111",
+        "muted": "#5C5C57",
+        "border": "#D6D6CE",
+        "border_strong": "#111111",
+        "grid": "rgba(17, 17, 17, 0.08)",
+        "crosshair": "rgba(17, 17, 17, 0.35)",
+        "bar_primary": "#111111",
+        "accent_mint": "#00B860",
+        "accent_vermilion": "#FF3B1F",
+        "accent_amber": "#F59E0B",
+        "accent_violet": "#7B5CFF",
+        "neutral_bar": "#73736C",
+        "tag_bg": "#111111",
+        "tag_fg": "#F5F5F2",
+    },
+    "Dark": {
+        "bg": "#0C0C0D",
+        "surface": "#141416",
+        "surface_alt": "#1B1B1F",
+        "ink": "#F2F2EE",
+        "muted": "#9A9A92",
+        "border": "#2C2C32",
+        "border_strong": "#F2F2EE",
+        "grid": "rgba(242, 242, 238, 0.09)",
+        "crosshair": "rgba(242, 242, 238, 0.35)",
+        "bar_primary": "#E8E8E2",
+        "accent_mint": "#24E589",
+        "accent_vermilion": "#FF4D33",
+        "accent_amber": "#FFB020",
+        "accent_violet": "#967CFF",
+        "neutral_bar": "#8B8B84",
+        "tag_bg": "#F2F2EE",
+        "tag_fg": "#0C0C0D",
+    },
+}
+
+
+def inject_swiss_styles(t: dict[str, str]) -> None:
+    st.markdown(
+        f"""
+        <style>
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500;600&family=Space+Grotesk:wght@500;600;700&display=swap');
+
+        #MainMenu {{visibility: hidden;}}
+        footer {{visibility: hidden;}}
+        [data-testid="stAppDeployButton"] {{display: none;}}
+
+        .stApp, [data-testid="stAppViewContainer"] {{
+            background-color: {t['bg']};
+            color: {t['ink']};
+            font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+        }}
+
+        [data-testid="stHeader"] {{
+            background: transparent;
+        }}
+
+        [data-testid="stMainBlockContainer"],
+        .block-container {{
+            padding-top: 3.4rem;
+            padding-bottom: 3rem;
+            padding-left: 2rem;
+            padding-right: 2rem;
+            max-width: 100%;
+        }}
+
+        /* Sidebar */
+        section[data-testid="stSidebar"] {{
+            background-color: {t['surface_alt']};
+            border-right: 1px solid {t['border']};
+        }}
+
+        section[data-testid="stSidebar"] * {{
+            color: {t['ink']};
+        }}
+
+        section[data-testid="stSidebar"] [data-baseweb="select"] > div {{
+            background-color: {t['surface']};
+            border-color: {t['border']};
+            border-radius: 2px;
+            max-height: none;
+            overflow: visible;
+        }}
+
+        section[data-testid="stSidebar"] [data-baseweb="tag"] {{
+            background-color: {t['tag_bg']};
+            color: {t['tag_fg']};
+            border-radius: 2px;
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 0.72rem;
+            margin: 2px 4px 2px 0;
+        }}
+
+        section[data-testid="stSidebar"] [data-baseweb="tag"] span,
+        section[data-testid="stSidebar"] [data-baseweb="tag"] svg {{
+            color: {t['tag_fg']} !important;
+            fill: {t['tag_fg']} !important;
+        }}
+
+        /* Buttons & Expanders */
+        .stButton > button,
+        .stDownloadButton > button {{
+            border-radius: 2px !important;
+            font-family: 'JetBrains Mono', monospace !important;
+            font-size: 0.78rem !important;
+            letter-spacing: 0.03em;
+            text-transform: uppercase;
+            border: 1px solid {t['border_strong']} !important;
+            background-color: {t['surface']} !important;
+            color: {t['ink']} !important;
+            transition: opacity 0.15s ease;
+        }}
+
+        .stDownloadButton > button[kind="primary"] {{
+            background-color: {t['ink']} !important;
+            color: {t['bg']} !important;
+            border-color: {t['ink']} !important;
+        }}
+
+        .stButton > button:hover,
+        .stDownloadButton > button:hover {{
+            opacity: 0.82;
+        }}
+
+        [data-testid="stExpander"] {{
+            background-color: {t['surface']};
+            border: 1px solid {t['border']};
+            border-radius: 2px;
+        }}
+
+        [data-testid="stExpander"] summary,
+        [data-testid="stExpander"] p,
+        [data-testid="stExpander"] label {{
+            color: {t['ink']} !important;
+        }}
+
+        /* Swiss Masthead */
+        .swiss-masthead {{
+            display: grid;
+            grid-template-columns: 1.7fr 1fr;
+            gap: 1.5rem;
+            align-items: end;
+            padding-bottom: 1.1rem;
+            border-bottom: 2px solid {t['border_strong']};
+            margin-bottom: 1.25rem;
+        }}
+
+        .swiss-kicker {{
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 0.7rem;
+            font-weight: 500;
+            text-transform: uppercase;
+            letter-spacing: 0.14em;
+            color: {t['muted']};
+            margin-bottom: 0.25rem;
+        }}
+
+        .swiss-title {{
+            font-family: 'Space Grotesk', sans-serif;
+            font-size: clamp(2rem, 3.2vw, 2.7rem);
+            font-weight: 700;
+            letter-spacing: -0.04em;
+            line-height: 0.98;
+            color: {t['ink']};
+            margin: 0;
+        }}
+
+        .swiss-subtitle {{
+            font-size: 0.9rem;
+            color: {t['muted']};
+            margin-top: 0.35rem;
+        }}
+
+        .swiss-meta-grid {{
+            display: grid;
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+            gap: 0.45rem 1rem;
+            border-left: 1px solid {t['border']};
+            padding-left: 1rem;
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 0.73rem;
+        }}
+
+        .meta-label {{
+            color: {t['muted']};
+            text-transform: uppercase;
+            letter-spacing: 0.08em;
+            display: block;
+            font-size: 0.64rem;
+        }}
+
+        .meta-val {{
+            color: {t['ink']};
+            font-weight: 500;
+        }}
+
+        /* Architectural KPI Cells */
+        .kpi-cell {{
+            background-color: {t['surface']};
+            border: 1px solid {t['border']};
+            border-top: 2px solid {t['border_strong']};
+            border-radius: 2px;
+            padding: 0.8rem 0.9rem;
+            height: 100%;
+        }}
+
+        .kpi-cell-muted {{
+            background-color: {t['surface_alt']};
+            border: 1px solid {t['border']};
+            border-top: 2px solid {t['border_strong']};
+            border-radius: 2px;
+            padding: 0.75rem 0.9rem;
+            height: 100%;
+        }}
+
+        .kpi-accent-vermilion {{
+            border-top: 3px solid {t['accent_vermilion']} !important;
+        }}
+
+        .kpi-accent-amber {{
+            border-top: 3px solid {t['accent_amber']} !important;
+        }}
+
+        .kpi-accent-mint {{
+            border-top: 3px solid {t['accent_mint']} !important;
+        }}
+
+        .kpi-top {{
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 0.38rem;
+        }}
+
+        .kpi-label {{
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 0.66rem;
+            font-weight: 500;
+            text-transform: uppercase;
+            letter-spacing: 0.09em;
+            color: {t['muted']};
+        }}
+
+        .kpi-index {{
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 0.65rem;
+            color: {t['muted']};
+        }}
+
+        .kpi-value {{
+            font-family: 'JetBrains Mono', monospace;
+            font-size: clamp(1.0rem, 1.32vw, 1.35rem);
+            font-weight: 600;
+            color: {t['ink']};
+            line-height: 1.15;
+            letter-spacing: -0.02em;
+            white-space: nowrap;
+            font-variant-numeric: tabular-nums;
+            margin-bottom: 0.25rem;
+        }}
+
+        .kpi-value-sm {{
+            font-family: 'JetBrains Mono', monospace;
+            font-size: clamp(0.95rem, 1.18vw, 1.18rem);
+            font-weight: 600;
+            color: {t['ink']};
+            line-height: 1.18;
+            white-space: nowrap;
+            font-variant-numeric: tabular-nums;
+            margin-bottom: 0.18rem;
+        }}
+
+        .kpi-sub {{
+            font-size: 0.76rem;
+            color: {t['muted']};
+            font-variant-numeric: tabular-nums;
+        }}
+
+        .tone-vermilion {{ color: {t['accent_vermilion']}; font-weight: 600; }}
+        .tone-amber {{ color: {t['accent_amber']}; font-weight: 600; }}
+        .tone-mint {{ color: {t['accent_mint']}; font-weight: 600; }}
+
+        /* Section Headings & Chart Titles */
+        .section-heading {{
+            font-family: 'Space Grotesk', sans-serif;
+            font-size: 1.15rem;
+            font-weight: 600;
+            letter-spacing: -0.02em;
+            color: {t['ink']};
+            margin: 0.35rem 0 0.2rem 0;
+        }}
+
+        .section-note {{
+            font-size: 0.84rem;
+            color: {t['muted']};
+            margin-bottom: 0.95rem;
+        }}
+
+        .chart-label {{
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 0.74rem;
+            font-weight: 600;
+            text-transform: uppercase;
+            letter-spacing: 0.08em;
+            color: {t['ink']};
+            border-bottom: 1px solid {t['border']};
+            padding-bottom: 0.35rem;
+            margin: 0.45rem 0 0.25rem 0;
+        }}
+
+        /* Tabs */
+        div[data-baseweb="tab-list"] {{
+            gap: 1.6rem;
+            border-bottom: 1px solid {t['border']};
+            margin-bottom: 1.15rem;
+        }}
+
+        button[data-baseweb="tab"] {{
+            font-family: 'JetBrains Mono', monospace !important;
+            font-size: 0.78rem !important;
+            text-transform: uppercase;
+            letter-spacing: 0.07em;
+            padding: 0.65rem 0.1rem;
+            color: {t['muted']} !important;
+        }}
+
+        button[data-baseweb="tab"][aria-selected="true"] {{
+            color: {t['ink']} !important;
+            font-weight: 600 !important;
+        }}
+
+        /* Labels, Sliders & Alerts */
+        .stSlider label, .stRadio label, .stMultiSelect label {{
+            color: {t['ink']} !important;
+            font-weight: 500;
+        }}
+
+        [data-testid="stSliderThumbValue"],
+        [data-testid="stTickBarMin"],
+        [data-testid="stTickBarMax"],
+        .stSlider p,
+        .stSlider span {{
+            color: {t['ink']} !important;
+        }}
+
+        [data-testid="stAlert"] {{
+            background-color: {t['surface']} !important;
+            border: 1px solid {t['border']} !important;
+            border-radius: 2px !important;
+            color: {t['ink']} !important;
+        }}
+
+        [data-testid="stAlert"] p {{
+            color: {t['ink']} !important;
+        }}
+
+        [data-testid="stDataFrame"] {{
+            border: 1px solid {t['border']};
+            border-radius: 2px;
+            font-variant-numeric: tabular-nums;
+        }}
+
+        @media (max-width: 900px) {{
+            .swiss-masthead {{
+                grid-template-columns: 1fr;
+            }}
+            .swiss-meta-grid {{
+                border-left: none;
+                border-top: 1px solid {t['border']};
+                padding-left: 0;
+                padding-top: 0.65rem;
+            }}
+        }}
+        </style>
+        """,
+        unsafe_allow_html=True,
+    )
+
+
+def render_kpi_cell(
+    index: str,
+    label: str,
+    value: str,
+    subtext: str,
+    accent: str = "none",
+    sub_tone: str = "neutral",
+    muted: bool = False,
+) -> None:
+    cls = "kpi-cell-muted" if muted else "kpi-cell"
+    if accent in {"vermilion", "amber", "mint"}:
+        cls += f" kpi-accent-{accent}"
+    val_cls = "kpi-value-sm" if muted else "kpi-value"
+    sub_cls = "kpi-sub"
+    if sub_tone in {"vermilion", "amber", "mint"}:
+        sub_cls += f" tone-{sub_tone}"
+
+    st.markdown(
+        f"""
+        <div class="{cls}">
+            <div class="kpi-top">
+                <span class="kpi-label">{html.escape(label)}</span>
+                <span class="kpi-index">{html.escape(index)}</span>
+            </div>
+            <div class="{val_cls}">{html.escape(value)}</div>
+            <div class="{sub_cls}">{html.escape(subtext)}</div>
+        </div>
+        """,
+        unsafe_allow_html=True,
+    )
+
+
+def ensure_database_bootstrapped() -> None:
+    if database_has_data(DEFAULT_DB_PATH):
+        return
+
+    with st.spinner("Building retail dataset and SQLite database..."):
+        required = ("products.csv", "sales.csv", "inventory.csv")
+        csvs_ready = all((DEFAULT_DATA_DIR / name).exists() for name in required)
+        if csvs_ready:
+            p_head = pd.read_csv(DEFAULT_DATA_DIR / "products.csv", nrows=1)
+            s_head = pd.read_csv(DEFAULT_DATA_DIR / "sales.csv", nrows=1)
+            if "price_tier" not in p_head.columns or "date" not in s_head.columns:
+                csvs_ready = False
+
+        if not csvs_ready:
+            generate_mock_data(output_dir=DEFAULT_DATA_DIR, num_skus=150, days=90, seed=42)
+        ingest_from_csv(data_dir=DEFAULT_DATA_DIR, db_path=DEFAULT_DB_PATH)
+
+
+@st.cache_data(show_spinner=False)
+def load_filter_options() -> dict[str, list[str]]:
+    return get_filter_options(db_path=DEFAULT_DB_PATH)
+
+
+@st.cache_data(show_spinner=False)
+def load_sku_metrics(
+    categories: tuple[str, ...],
+    seasons: tuple[str, ...],
+    price_tiers: tuple[str, ...],
+) -> pd.DataFrame:
+    return get_sku_metrics(
+        db_path=DEFAULT_DB_PATH,
+        categories=list(categories),
+        seasons=list(seasons),
+        price_tiers=list(price_tiers),
+    )
+
+
+def render_sidebar(options: dict[str, list[str]]) -> tuple[str, list[str], list[str], list[str]]:
+    with st.sidebar:
+        st.markdown("**APPEARANCE**")
+        theme_name = st.radio(
+            "Theme",
+            options=["Light", "Dark"],
+            horizontal=True,
+            label_visibility="collapsed",
+        )
+
+        st.divider()
+        st.markdown("**ASSORTMENT FILTERS**")
+
+        cats = options.get("categories", [])
+        seasons = options.get("seasons", [])
+        tiers = options.get("price_tiers", [])
+
+        selected_cats = st.multiselect("Category", options=cats, default=cats)
+        selected_seasons = st.multiselect("Season", options=seasons, default=seasons)
+        selected_tiers = st.multiselect("Price Tier", options=tiers, default=tiers)
+
+        st.divider()
+        st.markdown("**DATA PIPELINE**")
+
+        if st.button("Regenerate 90-Day Demo Data", width="stretch"):
+            seed = int(time.time()) % 1_000_000
+            with st.spinner("Generating 90-day POS data and reloading SQLite..."):
+                generate_mock_data(output_dir=DEFAULT_DATA_DIR, num_skus=150, days=90, seed=seed)
+                res = ingest_from_csv(data_dir=DEFAULT_DATA_DIR, db_path=DEFAULT_DB_PATH)
+            st.cache_data.clear()
+            st.session_state["flash_message"] = (
+                f"Demo data refreshed (seed {seed}): {res['products_loaded']} SKUs, "
+                f"{res['sales_loaded']:,} sales rows."
+            )
+            st.rerun()
+
+        with st.expander("Upload Custom CSVs"):
+            st.caption(
+                "`products.csv`, `sales.csv`, `inventory.csv` — see README.md for required columns."
+            )
+            p_file = st.file_uploader("products.csv", type=["csv"], key="up_products")
+            s_file = st.file_uploader("sales.csv", type=["csv"], key="up_sales")
+            i_file = st.file_uploader("inventory.csv", type=["csv"], key="up_inventory")
+
+            if st.button("Load Uploaded CSVs", width="stretch"):
+                if not (p_file and s_file and i_file):
+                    st.error("Upload all three files: products.csv, sales.csv, and inventory.csv.")
+                else:
+                    try:
+                        p_df = pd.read_csv(p_file, dtype={"sku_id": str}, encoding="utf-8-sig")
+                        s_df = pd.read_csv(s_file, dtype={"sku_id": str}, encoding="utf-8-sig")
+                        i_df = pd.read_csv(i_file, dtype={"sku_id": str}, encoding="utf-8-sig")
+                        res = ingest_dataframes(p_df, s_df, i_df, db_path=DEFAULT_DB_PATH)
+                        st.cache_data.clear()
+                        st.session_state["flash_message"] = (
+                            f"Loaded {res['products_loaded']} SKUs and {res['sales_loaded']:,} sales rows."
+                        )
+                        st.rerun()
+                    except (
+                        ValueError,
+                        pd.errors.EmptyDataError,
+                        pd.errors.ParserError,
+                        UnicodeDecodeError,
+                    ) as exc:
+                        st.error(f"CSV validation error: {exc}")
+
+    return theme_name, selected_cats, selected_seasons, selected_tiers
+
+
+def style_swiss_chart(fig: go.Figure, t: dict[str, str]) -> go.Figure:
+    fig.update_layout(
+        title_text="",
+        paper_bgcolor="rgba(0,0,0,0)",
+        plot_bgcolor="rgba(0,0,0,0)",
+        font=dict(family="JetBrains Mono, Inter, sans-serif", size=11, color=t["ink"]),
+        legend=dict(
+            orientation="h",
+            yanchor="bottom",
+            y=1.02,
+            xanchor="left",
+            x=0.0,
+            title_text="",
+            font=dict(color=t["ink"], size=11),
+        ),
+        hoverlabel=dict(
+            bgcolor=t["surface"],
+            bordercolor=t["border_strong"],
+            font=dict(color=t["ink"], family="JetBrains Mono, monospace", size=11),
+        ),
+        margin=dict(t=44, b=40, l=56, r=20),
+    )
+    fig.update_xaxes(
+        showgrid=False,
+        linecolor=t["border"],
+        tickfont=dict(color=t["muted"]),
+        title_font=dict(color=t["muted"], size=11),
+        automargin=True,
+        title_standoff=10,
+    )
+    fig.update_yaxes(
+        showgrid=True,
+        gridcolor=t["grid"],
+        zeroline=False,
+        linecolor=t["border"],
+        tickfont=dict(color=t["muted"]),
+        title_font=dict(color=t["muted"], size=11),
+        automargin=True,
+        title_standoff=12,
+    )
+    return fig
+
+
+def render_kpi_strip(kpis: dict[str, float | int]) -> None:
+    c1, c2, c3, c4, c5 = st.columns(5)
+    with c1:
+        render_kpi_cell("01", "Total Revenue", f"${kpis['total_revenue']:,.0f}", f"{kpis['total_units_sold']:,} units sold")
+    with c2:
+        render_kpi_cell("02", "Gross Margin", f"{kpis['overall_gross_margin_pct']:.1f}%", f"GMROI {kpis['overall_gmroi']:.2f}x")
+    with c3:
+        render_kpi_cell("03", "Sell-Through", f"{kpis['portfolio_sell_through_pct']:.1f}%", f"{kpis['total_skus']} active SKUs")
+    with c4:
+        render_kpi_cell(
+            "04",
+            "At-Risk Stockout",
+            f"${kpis['at_risk_stockout_revenue']:,.0f}",
+            f"{kpis['urgent_reorder_count']} urgent reorders",
+            accent="vermilion",
+            sub_tone="vermilion" if kpis["urgent_reorder_count"] > 0 else "neutral",
+        )
+    with c5:
+        render_kpi_cell(
+            "05",
+            "Dead Stock Capital",
+            f"${kpis['trapped_dead_stock_capital']:,.0f}",
+            f"{kpis['markdown_candidate_count']} slow-movers",
+            accent="amber",
+            sub_tone="amber" if kpis["markdown_candidate_count"] > 0 else "neutral",
+        )
+
+
+def render_stockout_tab(sku_df: pd.DataFrame) -> None:
+    st.markdown('<div class="section-heading">01 / Urgent Reorder Queue</div>', unsafe_allow_html=True)
+    st.markdown(
+        '<div class="section-note">'
+        "SKUs where Sell-Through &gt; 65% and Weeks of Supply &lt; Vendor Lead Time. "
+        "Suggested PO quantities cover 6 weeks of demand net of on-hand and on-order units."
+        "</div>",
+        unsafe_allow_html=True,
+    )
+
+    urgent = (
+        sku_df[sku_df["buyer_alert"] == "URGENT REORDER"]
+        .sort_values(["wos", "estimated_lost_revenue"], ascending=[True, False])
+        .reset_index(drop=True)
+    )
+
+    if urgent.empty:
+        st.info("No urgent stockout risks for the current filter selection.")
+        return
+
+    c1, c2, c3, c4, c5 = st.columns([1, 1, 1, 1, 1.3])
+    with c1:
+        render_kpi_cell("R1", "Urgent SKUs", f"{len(urgent)}", "Below lead-time cover", muted=True)
+    with c2:
+        render_kpi_cell(
+            "R2",
+            "At-Risk Revenue",
+            f"${urgent['estimated_lost_revenue'].sum():,.0f}",
+            "If delayed",
+            accent="vermilion",
+            sub_tone="vermilion",
+            muted=True,
+        )
+    with c3:
+        render_kpi_cell("R3", "Reorder Units", f"{int(urgent['suggested_reorder_qty'].sum()):,}", "6-week demand target", muted=True)
+    with c4:
+        render_kpi_cell("R4", "Est. PO Cost", f"${urgent['estimated_po_cost'].sum():,.0f}", "Wholesale cost", muted=True)
+
+    export_cols = [
+        "sku_id", "style_name", "category", "price_tier", "season",
+        "cost_price", "retail_price", "on_hand_qty", "on_order_qty",
+        "avg_weekly_units", "sell_through_pct", "wos", "lead_time_days",
+        "suggested_reorder_qty", "estimated_po_cost", "estimated_lost_revenue",
+    ]
+    with c5:
+        st.markdown("<div style='height: 1.25rem;'></div>", unsafe_allow_html=True)
+        st.download_button(
+            label="Export Reorder PO (.csv)",
+            data=urgent[export_cols].to_csv(index=False).encode("utf-8"),
+            file_name=f"selvedge_reorder_po_{date.today().isoformat()}.csv",
+            mime="text/csv",
+            type="primary",
+            width="stretch",
+        )
+
+    st.markdown("<div style='height: 0.7rem;'></div>", unsafe_allow_html=True)
+    table_cols = [
+        "sku_id", "style_name", "category", "price_tier",
+        "sell_through_pct", "wos", "lead_time_days", "on_hand_qty",
+        "on_order_qty", "suggested_reorder_qty", "estimated_po_cost", "estimated_lost_revenue",
+    ]
+    st.dataframe(
+        urgent[table_cols],
+        hide_index=True,
+        width="stretch",
+        column_config={
+            "sku_id": "SKU",
+            "style_name": "Style Name",
+            "category": "Category",
+            "price_tier": "Tier",
+            "sell_through_pct": st.column_config.NumberColumn("Sell-Through", format="%.1f%%"),
+            "wos": st.column_config.NumberColumn("WOS", format="%.1f"),
+            "lead_time_days": st.column_config.NumberColumn("Lead Time (d)", format="%d"),
+            "on_hand_qty": st.column_config.NumberColumn("On Hand", format="%d"),
+            "on_order_qty": st.column_config.NumberColumn("On Order", format="%d"),
+            "suggested_reorder_qty": st.column_config.NumberColumn("Reorder Qty", format="%d"),
+            "estimated_po_cost": st.column_config.NumberColumn("Est. PO Cost", format="dollar"),
+            "estimated_lost_revenue": st.column_config.NumberColumn("At-Risk Rev", format="dollar"),
+        },
+    )
+
+
+def render_markdown_tab(sku_df: pd.DataFrame, t: dict[str, str]) -> None:
+    st.markdown('<div class="section-heading">02 / Dead Stock & Clearance Simulator</div>', unsafe_allow_html=True)
+    st.markdown(
+        '<div class="section-note">'
+        "Aging SKUs with Sell-Through &lt; 25% and Days on Floor &gt; 28. "
+        "Model markdown depth and velocity lift before committing to blanket discounts."
+        "</div>",
+        unsafe_allow_html=True,
+    )
+
+    markdown_df = (
+        sku_df[sku_df["buyer_alert"] == "MARKDOWN CANDIDATE"]
+        .sort_values("dead_stock_value", ascending=False)
+        .reset_index(drop=True)
+    )
+
+    if markdown_df.empty:
+        st.info("No aging markdown candidates for the current filter selection.")
+        return
+
+    s1, s2 = st.columns(2)
+    with s1:
+        discount_pct = st.slider("Discount Depth (% Off Retail)", 10, 60, 30, 5, format="%d%%")
+    with s2:
+        lift_pct = st.slider("Projected Clearance Lift (% Velocity Gain)", 0, 250, 100, 10, format="+%d%%")
+
+    sim_df, summary = simulate_markdown(markdown_df, float(discount_pct), float(lift_pct))
+    gm_delta = summary["post_markdown_weighted_gm_pct"] - summary["original_weighted_gm_pct"]
+
+    m1, m2, m3, m4 = st.columns(4)
+    with m1:
+        render_kpi_cell(
+            "M1",
+            "Trapped Capital",
+            f"${summary['current_trapped_capital']:,.0f}",
+            f"{summary['total_on_hand_units']:,} slow units at cost",
+            accent="amber",
+            sub_tone="amber",
+            muted=True,
+        )
+    with m2:
+        render_kpi_cell(
+            "M2",
+            "Recovered Cash",
+            f"${summary['recovered_cash']:,.0f}",
+            f"{summary['total_cleared_units']:,} projected units cleared",
+            accent="mint",
+            sub_tone="mint",
+            muted=True,
+        )
+    with m3:
+        render_kpi_cell(
+            "M3",
+            "Remaining Trapped",
+            f"${summary['remaining_trapped_capital']:,.0f}",
+            f"Cost freed: ${summary['capital_freed_cost']:,.0f}",
+            muted=True,
+        )
+    with m4:
+        render_kpi_cell(
+            "M4",
+            "Post-Markdown GM",
+            f"{summary['post_markdown_weighted_gm_pct']:.1f}%",
+            f"{gm_delta:+.1f} pts vs. {summary['original_weighted_gm_pct']:.1f}% full-price",
+            sub_tone="vermilion" if summary["post_markdown_weighted_gm_pct"] < 0 else "neutral",
+            muted=True,
+        )
+
+    if summary["below_cost_sku_count"] > 0:
+        st.warning(
+            f"At {discount_pct}% off, {summary['below_cost_sku_count']} SKU(s) price below wholesale cost."
+        )
+
+    st.markdown('<div class="chart-label">Working Capital Recovery</div>', unsafe_allow_html=True)
+    cap_df = pd.DataFrame(
+        {
+            "Bucket": ["Current Trapped Capital", "Projected Recovered Cash", "Remaining Trapped Capital"],
+            "Amount": [
+                summary["current_trapped_capital"],
+                summary["recovered_cash"],
+                summary["remaining_trapped_capital"],
+            ],
+        }
+    )
+    fig_cap = px.bar(
+        cap_df,
+        x="Amount",
+        y="Bucket",
+        orientation="h",
+        color="Bucket",
+        text=cap_df["Amount"].map(lambda v: f"${v:,.0f}"),
+        color_discrete_map={
+            "Current Trapped Capital": t["accent_amber"],
+            "Projected Recovered Cash": t["accent_mint"],
+            "Remaining Trapped Capital": t["neutral_bar"],
+        },
+    )
+    fig_cap.update_traces(showlegend=False, textposition="outside", textfont=dict(color=t["ink"]))
+    style_swiss_chart(fig_cap, t)
+    max_amt = float(cap_df["Amount"].max()) if not cap_df.empty else 0.0
+    fig_cap.update_layout(
+        height=220,
+        margin=dict(t=14, b=28, l=20, r=72),
+        xaxis_title="USD ($)",
+        yaxis_title="",
+        xaxis_range=[0, max(100.0, max_amt * 1.2)],
+    )
+    fig_cap.update_yaxes(automargin=True)
+    st.plotly_chart(fig_cap, width="stretch", theme=None)
+
+    md_cols = [
+        "sku_id", "style_name", "category", "price_tier", "days_on_floor",
+        "on_hand_qty", "sell_through_pct", "dead_stock_value", "retail_price",
+        "discounted_price", "projected_cleared_units", "recovered_cash", "post_markdown_gm_pct",
+    ]
+    st.dataframe(
+        sim_df[md_cols],
+        hide_index=True,
+        width="stretch",
+        column_config={
+            "sku_id": "SKU",
+            "style_name": "Style Name",
+            "category": "Category",
+            "price_tier": "Tier",
+            "days_on_floor": st.column_config.NumberColumn("Days on Floor", format="%d"),
+            "on_hand_qty": st.column_config.NumberColumn("On Hand", format="%d"),
+            "sell_through_pct": st.column_config.NumberColumn("Sell-Through", format="%.1f%%"),
+            "dead_stock_value": st.column_config.NumberColumn("Trapped Capital", format="dollar"),
+            "retail_price": st.column_config.NumberColumn("Orig. Retail", format="dollar"),
+            "discounted_price": st.column_config.NumberColumn("Promo Price", format="dollar"),
+            "projected_cleared_units": st.column_config.NumberColumn("Cleared Units", format="%d"),
+            "recovered_cash": st.column_config.NumberColumn("Recovered Cash", format="dollar"),
+            "post_markdown_gm_pct": st.column_config.NumberColumn("Post-MD GM", format="%.1f%%"),
+        },
+    )
+
+    st.download_button(
+        label=f"Export Markdown Plan ({discount_pct}% Off / +{lift_pct}% Lift .csv)",
+        data=sim_df[md_cols].to_csv(index=False).encode("utf-8"),
+        file_name=f"selvedge_markdown_plan_{discount_pct}pct_{date.today().isoformat()}.csv",
+        mime="text/csv",
+    )
+
+
+def render_assortment_tab(sku_df: pd.DataFrame, t: dict[str, str]) -> None:
+    st.markdown('<div class="section-heading">03 / Assortment & GMROI Matrix</div>', unsafe_allow_html=True)
+    st.markdown(
+        '<div class="chart-label">Sell-Through Rate (%) vs. GMROI — Sized by Revenue</div>',
+        unsafe_allow_html=True,
+    )
+
+    scatter = sku_df.copy()
+    scatter["bubble_size"] = np.maximum(scatter["revenue"], 200.0)
+    scatter["wos_display"] = scatter["wos"].apply(lambda v: "N/A (0 sales)" if pd.isna(v) else f"{v:.1f} wks")
+
+    cat_palette = [
+        t["ink"],
+        t["accent_violet"],
+        t["accent_mint"],
+        t["accent_vermilion"],
+        t["accent_amber"],
+    ]
+    fig_quad = px.scatter(
+        scatter,
+        x="sell_through_pct",
+        y="gmroi",
+        size="bubble_size",
+        size_max=28,
+        color="category",
+        color_discrete_sequence=cat_palette,
+        hover_name="style_name",
+        hover_data={
+            "sku_id": True,
+            "price_tier": True,
+            "assortment_quadrant": True,
+            "revenue": ":$,.2f",
+            "gross_margin_pct": ":.1f",
+            "wos_display": True,
+            "bubble_size": False,
+        },
+    )
+    fig_quad.update_traces(marker=dict(opacity=0.84, line=dict(width=1, color=t["bg"])))
+    fig_quad.add_vline(x=QUADRANT_STR_BENCHMARK, line_dash="dot", line_color=t["crosshair"])
+    fig_quad.add_hline(y=QUADRANT_GMROI_BENCHMARK, line_dash="dot", line_color=t["crosshair"])
+
+    max_y = max(3.2, float(scatter["gmroi"].max()) * 1.15)
+    min_y = min(-0.35, float(scatter["gmroi"].min()) - 0.35)
+
+    for qx, qy, qlabel, qcol in (
+        (98, max_y * 0.94, "STARS · HIGH STR / HIGH GMROI", t["accent_mint"]),
+        (2, max_y * 0.94, "CASH COWS · LOW STR / HIGH GMROI", t["accent_violet"]),
+        (98, min_y + 0.14, "TRAFFIC DRIVERS · HIGH STR / LOW GMROI", t["accent_amber"]),
+        (2, min_y + 0.14, "CAPITAL TRAPS · LOW STR / LOW GMROI", t["accent_vermilion"]),
+    ):
+        fig_quad.add_annotation(
+            x=qx,
+            y=qy,
+            text=qlabel,
+            showarrow=False,
+            xanchor="right" if qx > 50 else "left",
+            font=dict(family="JetBrains Mono, monospace", size=10, color=qcol),
+        )
+
+    style_swiss_chart(fig_quad, t)
+    fig_quad.update_layout(
+        height=440,
+        xaxis_title="Sell-Through Rate (%)",
+        yaxis_title="GMROI",
+        xaxis_range=[-3, 104],
+        yaxis_range=[min_y, max_y],
+    )
+    st.plotly_chart(fig_quad, width="stretch", theme=None)
+
+    tier_summary = get_price_tier_summary(sku_df)
+    cat_summary = get_category_summary(sku_df)
+
+    col_left, col_right = st.columns(2)
+    for container, df_grp, x_col, heading, x_title in (
+        (col_left, tier_summary, "price_tier", "Price Tier Comparison", "Price Tier"),
+        (col_right, cat_summary, "category", "Category Comparison", "Category"),
+    ):
+        with container:
+            st.markdown(f'<div class="chart-label">{heading}</div>', unsafe_allow_html=True)
+            melted = df_grp.melt(
+                id_vars=[x_col],
+                value_vars=["sell_through_pct", "gross_margin_pct"],
+                var_name="Metric",
+                value_name="Percent",
+            )
+            melted["Metric"] = melted["Metric"].map(
+                {"sell_through_pct": "Sell-Through %", "gross_margin_pct": "Gross Margin %"}
+            )
+            fig_bar = px.bar(
+                melted,
+                x=x_col,
+                y="Percent",
+                color="Metric",
+                barmode="group",
+                text_auto=".1f",
+                color_discrete_map={"Sell-Through %": t["bar_primary"], "Gross Margin %": t["accent_mint"]},
+            )
+            fig_bar.update_traces(marker_line_width=0, textposition="outside", textfont=dict(color=t["ink"]))
+            style_swiss_chart(fig_bar, t)
+            top_val = float(melted["Percent"].max()) if not melted.empty else 0.0
+            fig_bar.update_layout(
+                xaxis_title=x_title,
+                yaxis_title="Percent (%)",
+                yaxis_range=[0, max(100.0, top_val + 14.0)],
+            )
+            st.plotly_chart(fig_bar, width="stretch", theme=None)
+
+    st.markdown('<div class="chart-label">Category Performance Scorecard</div>', unsafe_allow_html=True)
+    score_cols = [
+        "category", "sku_count", "units_sold", "on_hand_qty", "revenue",
+        "sell_through_pct", "gross_margin_pct", "gmroi", "avg_wos",
+        "urgent_reorder_count", "markdown_candidate_count",
+        "estimated_lost_revenue", "dead_stock_value",
+    ]
+    st.dataframe(
+        cat_summary[score_cols],
+        hide_index=True,
+        width="stretch",
+        column_config={
+            "category": "Category",
+            "sku_count": st.column_config.NumberColumn("SKUs", format="%d"),
+            "units_sold": st.column_config.NumberColumn("Units Sold", format="%d"),
+            "on_hand_qty": st.column_config.NumberColumn("On Hand", format="%d"),
+            "revenue": st.column_config.NumberColumn("Revenue", format="dollar"),
+            "sell_through_pct": st.column_config.NumberColumn("Sell-Through", format="%.1f%%"),
+            "gross_margin_pct": st.column_config.NumberColumn("Gross Margin", format="%.1f%%"),
+            "gmroi": st.column_config.NumberColumn("GMROI", format="%.2fx"),
+            "avg_wos": st.column_config.NumberColumn("Avg WOS", format="%.1f"),
+            "urgent_reorder_count": st.column_config.NumberColumn("Urgent SKUs", format="%d"),
+            "markdown_candidate_count": st.column_config.NumberColumn("Markdown SKUs", format="%d"),
+            "estimated_lost_revenue": st.column_config.NumberColumn("At-Risk Rev", format="dollar"),
+            "dead_stock_value": st.column_config.NumberColumn("Trapped Capital", format="dollar"),
+        },
+    )
+
+
+def main() -> None:
+    ensure_database_bootstrapped()
+    options = load_filter_options()
+    theme_name, selected_cats, selected_seasons, selected_tiers = render_sidebar(options)
+
+    theme = THEMES[theme_name]
+    inject_swiss_styles(theme)
+
+    if "flash_message" in st.session_state:
+        st.success(st.session_state.pop("flash_message"))
+
+    cat_txt = "ALL" if len(selected_cats) == len(options.get("categories", [])) else ", ".join(selected_cats) or "NONE"
+    sea_txt = "ALL" if len(selected_seasons) == len(options.get("seasons", [])) else ", ".join(selected_seasons) or "NONE"
+    tier_txt = "ALL" if len(selected_tiers) == len(options.get("price_tiers", [])) else ", ".join(selected_tiers) or "NONE"
+
+    if not selected_cats or not selected_seasons or not selected_tiers:
+        st.markdown(
+            f"""
+            <div class="swiss-masthead">
+                <div>
+                    <div class="swiss-kicker">00 / Fashion Buying Workbench</div>
+                    <h1 class="swiss-title">SELVEDGE</h1>
+                    <div class="swiss-subtitle">Retail Sales &amp; Inventory Intelligence</div>
+                </div>
+                <div class="swiss-meta-grid">
+                    <div><span class="meta-label">Window</span><span class="meta-val">90D POS</span></div>
+                    <div><span class="meta-label">Theme</span><span class="meta-val">{html.escape(theme_name.upper())}</span></div>
+                </div>
+            </div>
+            """,
+            unsafe_allow_html=True,
+        )
+        st.info("Select at least one Category, Season, and Price Tier in the sidebar.")
+        return
+
+    sku_df = load_sku_metrics(tuple(selected_cats), tuple(selected_seasons), tuple(selected_tiers))
+
+    st.markdown(
+        f"""
+        <div class="swiss-masthead">
+            <div>
+                <div class="swiss-kicker">00 / Fashion Buying Workbench</div>
+                <h1 class="swiss-title">SELVEDGE</h1>
+                <div class="swiss-subtitle">Retail Sales &amp; Inventory Intelligence</div>
+            </div>
+            <div class="swiss-meta-grid">
+                <div><span class="meta-label">Categories</span><span class="meta-val">{html.escape(cat_txt)}</span></div>
+                <div><span class="meta-label">Seasons</span><span class="meta-val">{html.escape(sea_txt)}</span></div>
+                <div><span class="meta-label">Price Tiers</span><span class="meta-val">{html.escape(tier_txt)}</span></div>
+                <div><span class="meta-label">Assortment</span><span class="meta-val">{len(sku_df)} SKUs · 90D POS</span></div>
+            </div>
+        </div>
+        """,
+        unsafe_allow_html=True,
+    )
+
+    if sku_df.empty:
+        st.warning("No SKUs match the selected filter combination.")
+        return
+
+    kpis = get_kpi_summary(sku_df)
+    render_kpi_strip(kpis)
+    st.markdown("<div style='height: 0.75rem;'></div>", unsafe_allow_html=True)
+
+    tab1, tab2, tab3 = st.tabs(
+        [
+            "01 / Stockout Prevention",
+            "02 / Dead Stock & Markdown",
+            "03 / Assortment & GMROI",
+        ]
+    )
+    with tab1:
+        render_stockout_tab(sku_df)
+    with tab2:
+        render_markdown_tab(sku_df, theme)
+    with tab3:
+        render_assortment_tab(sku_df, theme)
+
+
+if __name__ == "__main__":
+    main()
