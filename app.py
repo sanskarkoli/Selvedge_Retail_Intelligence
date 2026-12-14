@@ -15,24 +15,44 @@ ROOT_DIR = Path(__file__).resolve().parent
 if str(ROOT_DIR) not in sys.path:
     sys.path.insert(0, str(ROOT_DIR))
 
-from src.ingest import (
-    DEFAULT_DATA_DIR,
-    DEFAULT_DB_PATH,
-    database_has_data,
-    ingest_dataframes,
-    ingest_from_csv,
-)
-from src.metrics import (
-    QUADRANT_GMROI_BENCHMARK,
-    QUADRANT_STR_BENCHMARK,
-    get_category_summary,
-    get_filter_options,
-    get_kpi_summary,
-    get_price_tier_summary,
-    get_sku_metrics,
-    simulate_markdown,
-)
-from src.mock_generator import generate_mock_data
+try:
+    from src.ingest import (
+        DEFAULT_DATA_DIR,
+        DEFAULT_DB_PATH,
+        database_has_data,
+        ingest_dataframes,
+        ingest_from_csv,
+    )
+    from src.metrics import (
+        QUADRANT_GMROI_BENCHMARK,
+        QUADRANT_STR_BENCHMARK,
+        get_category_summary,
+        get_filter_options,
+        get_kpi_summary,
+        get_price_tier_summary,
+        get_sku_metrics,
+        simulate_markdown,
+    )
+    from src.mock_generator import generate_mock_data
+except ModuleNotFoundError:
+    from ingest import (
+        DEFAULT_DATA_DIR,
+        DEFAULT_DB_PATH,
+        database_has_data,
+        ingest_dataframes,
+        ingest_from_csv,
+    )
+    from metrics import (
+        QUADRANT_GMROI_BENCHMARK,
+        QUADRANT_STR_BENCHMARK,
+        get_category_summary,
+        get_filter_options,
+        get_kpi_summary,
+        get_price_tier_summary,
+        get_sku_metrics,
+        simulate_markdown,
+    )
+    from mock_generator import generate_mock_data
 
 st.set_page_config(
     page_title="SELVEDGE | Retail Sales & Inventory Intelligence",

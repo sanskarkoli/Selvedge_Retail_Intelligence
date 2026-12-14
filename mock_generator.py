@@ -6,7 +6,8 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-PROJECT_ROOT = Path(__file__).resolve().parent.parent
+_HERE = Path(__file__).resolve().parent
+PROJECT_ROOT = _HERE.parent if _HERE.name == "src" else _HERE
 DEFAULT_DATA_DIR = PROJECT_ROOT / "data"
 
 PRICE_TIERS = ["Entry", "Core", "Premium"]

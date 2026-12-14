@@ -6,7 +6,10 @@ import sqlite3
 import numpy as np
 import pandas as pd
 
-from src.ingest import DEFAULT_DB_PATH
+try:
+    from src.ingest import DEFAULT_DB_PATH
+except ModuleNotFoundError:
+    from ingest import DEFAULT_DB_PATH
 
 PRICE_TIER_ORDER = ["Entry", "Core", "Premium"]
 QUADRANT_STR_BENCHMARK = 50.0

@@ -6,10 +6,19 @@ import sqlite3
 import numpy as np
 import pandas as pd
 
-PROJECT_ROOT = Path(__file__).resolve().parent.parent
+_HERE = Path(__file__).resolve().parent
+PROJECT_ROOT = _HERE.parent if _HERE.name == "src" else _HERE
 DEFAULT_DATA_DIR = PROJECT_ROOT / "data"
-DEFAULT_DB_PATH = PROJECT_ROOT / "database" / "retail_intel.db"
-DEFAULT_SCHEMA_PATH = PROJECT_ROOT / "database" / "schema.sql"
+DEFAULT_DB_PATH = (
+    PROJECT_ROOT / "database" / "retail_intel.db"
+    if (PROJECT_ROOT / "database").is_dir()
+    else PROJECT_ROOT / "retail_intel.db"
+)
+DEFAULT_SCHEMA_PATH = (
+    PROJECT_ROOT / "database" / "schema.sql"
+    if (PROJECT_ROOT / "database" / "schema.sql").exists()
+    else PROJECT_ROOT / "schema.sql"
+)
 
 REQUIRED_PRODUCT_COLS = {
     "sku_id", "style_name", "category", "season",
