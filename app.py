@@ -68,7 +68,7 @@ THEMES = {
         "surface": "#FFFFFF",
         "surface_alt": "#E7E4DC",
         "ink": "#0B0C0E",
-        "muted": "#3A3B3E",
+        "muted": "#2A2B2E",
         "border": "#C4C1B8",
         "border_strong": "#0B0C0E",
         "grid": "rgba(11, 12, 14, 0.12)",
@@ -91,7 +91,7 @@ THEMES = {
         "surface": "#14161B",
         "surface_alt": "#1C1F26",
         "ink": "#F7F6F1",
-        "muted": "#C6C7CE",
+        "muted": "#D8D9E0",
         "border": "#3A3F4B",
         "border_strong": "#F7F6F1",
         "grid": "rgba(247, 246, 241, 0.14)",
@@ -561,25 +561,38 @@ def inject_swiss_styles(t: dict[str, str]) -> None:
             height: 3px !important;
         }}
 
-        button[data-baseweb="tab"] {{
+        button[data-baseweb="tab"],
+        button[data-baseweb="tab"] * {{
             font-family: 'JetBrains Mono', monospace !important;
-            font-size: 0.80rem !important;
-            font-weight: 500 !important;
-            text-transform: uppercase;
-            letter-spacing: 0.07em;
-            padding: 0.65rem 0.1rem;
+            font-size: 0.82rem !important;
+            font-weight: 600 !important;
+            text-transform: uppercase !important;
+            letter-spacing: 0.07em !important;
             color: {t['muted']} !important;
         }}
 
-        button[data-baseweb="tab"][aria-selected="true"] {{
+        button[data-baseweb="tab"] {{
+            padding: 0.65rem 0.1rem;
+        }}
+
+        button[data-baseweb="tab"]:hover,
+        button[data-baseweb="tab"]:hover *,
+        button[data-baseweb="tab"]:focus,
+        button[data-baseweb="tab"]:focus *,
+        button[data-baseweb="tab"][aria-selected="true"],
+        button[data-baseweb="tab"][aria-selected="true"] * {{
             color: {t['ink']} !important;
             font-weight: 700 !important;
+            background-color: transparent !important;
         }}
 
         /* Labels, Sliders & Alerts */
-        .stSlider label, .stRadio label, .stMultiSelect label {{
+        .stSlider label,
+        .stRadio label,
+        .stMultiSelect label,
+        [data-testid="stWidgetLabel"] p {{
             color: {t['ink']} !important;
-            font-weight: 500;
+            font-weight: 600 !important;
         }}
 
         [data-testid="stSlider"] [role="slider"] {{
