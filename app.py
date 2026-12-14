@@ -64,42 +64,50 @@ st.set_page_config(
 
 THEMES = {
     "Light": {
-        "bg": "#F5F5F2",
+        "bg": "#F4F2EC",
         "surface": "#FFFFFF",
-        "surface_alt": "#ECECE7",
-        "ink": "#111111",
-        "muted": "#5C5C57",
-        "border": "#D6D6CE",
-        "border_strong": "#111111",
-        "grid": "rgba(17, 17, 17, 0.08)",
-        "crosshair": "rgba(17, 17, 17, 0.35)",
-        "bar_primary": "#111111",
-        "accent_mint": "#00B860",
-        "accent_vermilion": "#FF3B1F",
-        "accent_amber": "#F59E0B",
-        "accent_violet": "#7B5CFF",
-        "neutral_bar": "#73736C",
-        "tag_bg": "#111111",
-        "tag_fg": "#F5F5F2",
+        "surface_alt": "#E7E4DC",
+        "ink": "#0B0C0E",
+        "muted": "#3A3B3E",
+        "border": "#C4C1B8",
+        "border_strong": "#0B0C0E",
+        "grid": "rgba(11, 12, 14, 0.12)",
+        "crosshair": "rgba(11, 12, 14, 0.45)",
+        "bar_primary": "#0B0C0E",
+        "accent_vermilion": "#E02D16",
+        "text_vermilion": "#B81D0A",
+        "accent_ochre": "#D68000",
+        "text_ochre": "#854C00",
+        "accent_emerald": "#008A48",
+        "text_emerald": "#006636",
+        "accent_cobalt": "#1E40FF",
+        "text_cobalt": "#1331C4",
+        "neutral_bar": "#4A4C52",
+        "tag_bg": "#0B0C0E",
+        "tag_fg": "#F4F2EC",
     },
     "Dark": {
-        "bg": "#0C0C0D",
-        "surface": "#141416",
-        "surface_alt": "#1B1B1F",
-        "ink": "#F2F2EE",
-        "muted": "#9A9A92",
-        "border": "#2C2C32",
-        "border_strong": "#F2F2EE",
-        "grid": "rgba(242, 242, 238, 0.09)",
-        "crosshair": "rgba(242, 242, 238, 0.35)",
-        "bar_primary": "#E8E8E2",
-        "accent_mint": "#24E589",
-        "accent_vermilion": "#FF4D33",
-        "accent_amber": "#FFB020",
-        "accent_violet": "#967CFF",
-        "neutral_bar": "#8B8B84",
-        "tag_bg": "#F2F2EE",
-        "tag_fg": "#0C0C0D",
+        "bg": "#0B0C0F",
+        "surface": "#14161B",
+        "surface_alt": "#1C1F26",
+        "ink": "#F7F6F1",
+        "muted": "#C6C7CE",
+        "border": "#3A3F4B",
+        "border_strong": "#F7F6F1",
+        "grid": "rgba(247, 246, 241, 0.14)",
+        "crosshair": "rgba(247, 246, 241, 0.45)",
+        "bar_primary": "#E8E7E0",
+        "accent_vermilion": "#FF5238",
+        "text_vermilion": "#FF8A7A",
+        "accent_ochre": "#FFB82E",
+        "text_ochre": "#FFD166",
+        "accent_emerald": "#22E082",
+        "text_emerald": "#54F0A0",
+        "accent_cobalt": "#5E82FF",
+        "text_cobalt": "#8CA8FF",
+        "neutral_bar": "#9DA2AE",
+        "tag_bg": "#F7F6F1",
+        "tag_fg": "#0B0C0F",
     },
 }
 
@@ -124,6 +132,16 @@ def inject_swiss_styles(t: dict[str, str]) -> None:
             background: transparent;
         }}
 
+        [data-testid="stHeader"] button,
+        [data-testid="stSidebarCollapseButton"],
+        [data-testid="stExpandSidebarButton"],
+        [data-testid="stHeader"] button svg,
+        [data-testid="stSidebarCollapseButton"] svg,
+        [data-testid="stExpandSidebarButton"] svg {{
+            color: {t['ink']} !important;
+            fill: {t['ink']} !important;
+        }}
+
         [data-testid="stMainBlockContainer"],
         .block-container {{
             padding-top: 3.4rem;
@@ -139,16 +157,74 @@ def inject_swiss_styles(t: dict[str, str]) -> None:
             border-right: 1px solid {t['border']};
         }}
 
-        section[data-testid="stSidebar"] * {{
+        section[data-testid="stSidebar"] p,
+        section[data-testid="stSidebar"] span,
+        section[data-testid="stSidebar"] label,
+        section[data-testid="stSidebar"] strong {{
             color: {t['ink']};
         }}
 
+        section[data-testid="stSidebar"] hr {{
+            border-color: {t['border']} !important;
+        }}
+
+        /* Radio Controls */
+        [data-testid="stRadio"] [role="radiogroup"] label {{
+            color: {t['ink']} !important;
+            font-weight: 500;
+        }}
+
+        [data-testid="stRadio"] [data-baseweb="radio"] > div:first-child {{
+            background-color: {t['surface']} !important;
+            border: 2px solid {t['border_strong']} !important;
+        }}
+
+        [data-testid="stRadio"] [data-baseweb="radio"] > div:first-child > div {{
+            background-color: transparent !important;
+        }}
+
+        [data-testid="stRadio"] [data-baseweb="radio"]:has(input:checked) > div:first-child {{
+            background-color: {t['accent_vermilion']} !important;
+            border-color: {t['accent_vermilion']} !important;
+        }}
+
+        [data-testid="stRadio"] [data-baseweb="radio"]:has(input:checked) > div:first-child > div {{
+            background-color: #FFFFFF !important;
+        }}
+
+        /* Multiselect & Dropdown Popovers */
         section[data-testid="stSidebar"] [data-baseweb="select"] > div {{
             background-color: {t['surface']};
             border-color: {t['border']};
             border-radius: 2px;
             max-height: none;
             overflow: visible;
+            color: {t['ink']} !important;
+        }}
+
+        section[data-testid="stSidebar"] [data-baseweb="select"] input,
+        section[data-testid="stSidebar"] [data-baseweb="select"] svg {{
+            color: {t['ink']} !important;
+            fill: {t['ink']} !important;
+        }}
+
+        [data-baseweb="popover"],
+        [data-baseweb="popover"] > div,
+        ul[role="listbox"] {{
+            background-color: {t['surface']} !important;
+            border: 1px solid {t['border_strong']} !important;
+            color: {t['ink']} !important;
+        }}
+
+        li[role="option"] {{
+            background-color: {t['surface']} !important;
+            color: {t['ink']} !important;
+        }}
+
+        li[role="option"]:hover,
+        li[role="option"][aria-selected="true"] {{
+            background-color: {t['surface_alt']} !important;
+            color: {t['ink']} !important;
         }}
 
         section[data-testid="stSidebar"] [data-baseweb="tag"] {{
@@ -166,44 +242,124 @@ def inject_swiss_styles(t: dict[str, str]) -> None:
             fill: {t['tag_fg']} !important;
         }}
 
-        /* Buttons & Expanders */
+        /* Buttons, Expanders, Captions & Dropzone */
         .stButton > button,
         .stDownloadButton > button {{
             border-radius: 2px !important;
             font-family: 'JetBrains Mono', monospace !important;
             font-size: 0.78rem !important;
+            font-weight: 600 !important;
             letter-spacing: 0.03em;
             text-transform: uppercase;
-            border: 1px solid {t['border_strong']} !important;
+            border: 1.5px solid {t['border_strong']} !important;
             background-color: {t['surface']} !important;
             color: {t['ink']} !important;
-            transition: opacity 0.15s ease;
+            transition: background-color 0.15s ease, color 0.15s ease, border-color 0.15s ease;
         }}
 
         .stDownloadButton > button[kind="primary"] {{
             background-color: {t['ink']} !important;
             color: {t['bg']} !important;
-            border-color: {t['ink']} !important;
+            border: 1.5px solid {t['ink']} !important;
+            font-weight: 600 !important;
         }}
 
         .stButton > button:hover,
         .stDownloadButton > button:hover {{
-            opacity: 0.82;
+            background-color: {t['surface_alt']} !important;
+            color: {t['ink']} !important;
+            opacity: 1 !important;
         }}
 
-        [data-testid="stExpander"] {{
-            background-color: {t['surface']};
-            border: 1px solid {t['border']};
+        .stDownloadButton > button[kind="primary"]:hover {{
+            background-color: {t['accent_vermilion']} !important;
+            border-color: {t['accent_vermilion']} !important;
+            color: #FFFFFF !important;
+            opacity: 1 !important;
+        }}
+
+        [data-testid="stExpander"],
+        [data-testid="stExpander"] details {{
+            background-color: {t['surface']} !important;
+            border: 1px solid {t['border']} !important;
             border-radius: 2px;
         }}
 
         [data-testid="stExpander"] summary,
-        [data-testid="stExpander"] p,
-        [data-testid="stExpander"] label {{
+        [data-testid="stExpander"] summary:hover,
+        [data-testid="stExpander"] summary:focus,
+        [data-testid="stExpander"] details[open] > summary {{
+            background-color: {t['surface']} !important;
             color: {t['ink']} !important;
         }}
 
-        /* Swiss Masthead */
+        [data-testid="stExpander"] summary *,
+        [data-testid="stExpander"] p,
+        [data-testid="stExpander"] label {{
+            color: {t['ink']} !important;
+            opacity: 1 !important;
+        }}
+
+        [data-testid="stExpander"] svg {{
+            fill: {t['ink']} !important;
+            color: {t['ink']} !important;
+        }}
+
+        [data-testid="stCaptionContainer"],
+        [data-testid="stCaptionContainer"] p,
+        [data-testid="stCaptionContainer"] span {{
+            color: {t['muted']} !important;
+            opacity: 1 !important;
+        }}
+
+        .stApp code,
+        section[data-testid="stSidebar"] code {{
+            background-color: {t['surface_alt']} !important;
+            color: {t['ink']} !important;
+            border: 1px solid {t['border']} !important;
+            padding: 1px 4px;
+            border-radius: 2px;
+            opacity: 1 !important;
+            font-weight: 600;
+        }}
+
+        [data-testid="stFileUploaderDropzone"] {{
+            background-color: {t['bg']} !important;
+            border: 1px dashed {t['border_strong']} !important;
+            color: {t['ink']} !important;
+        }}
+
+        [data-testid="stFileUploaderDropzone"] span,
+        [data-testid="stFileUploaderDropzone"] small,
+        [data-testid="stFileUploaderDropzone"] p,
+        [data-testid="stFileUploaderDropzone"] svg {{
+            color: {t['ink']} !important;
+            fill: {t['ink']} !important;
+        }}
+
+        [data-testid="stFileUploaderDropzone"] button {{
+            background-color: {t['surface']} !important;
+            color: {t['ink']} !important;
+            border: 1px solid {t['border_strong']} !important;
+        }}
+
+        /* Swiss Masthead & Stepped Registration Bar */
+        .swiss-masthead-wrap {{
+            margin-bottom: 1.25rem;
+        }}
+
+        .swiss-reg-bar {{
+            display: grid;
+            grid-template-columns: 48fr 22fr 16fr 14fr;
+            height: 4px;
+            margin-bottom: 0.7rem;
+        }}
+
+        .swiss-reg-ink {{ background-color: {t['border_strong']}; }}
+        .swiss-reg-vermilion {{ background-color: {t['accent_vermilion']}; }}
+        .swiss-reg-ochre {{ background-color: {t['accent_ochre']}; }}
+        .swiss-reg-cobalt {{ background-color: {t['accent_cobalt']}; }}
+
         .swiss-masthead {{
             display: grid;
             grid-template-columns: 1.7fr 1fr;
@@ -211,16 +367,15 @@ def inject_swiss_styles(t: dict[str, str]) -> None:
             align-items: end;
             padding-bottom: 1.1rem;
             border-bottom: 2px solid {t['border_strong']};
-            margin-bottom: 1.25rem;
         }}
 
         .swiss-kicker {{
             font-family: 'JetBrains Mono', monospace;
-            font-size: 0.7rem;
-            font-weight: 500;
+            font-size: 0.74rem;
+            font-weight: 600;
             text-transform: uppercase;
-            letter-spacing: 0.14em;
-            color: {t['muted']};
+            letter-spacing: 0.16em;
+            color: {t['text_cobalt']};
             margin-bottom: 0.25rem;
         }}
 
@@ -235,7 +390,8 @@ def inject_swiss_styles(t: dict[str, str]) -> None:
         }}
 
         .swiss-subtitle {{
-            font-size: 0.9rem;
+            font-size: 0.94rem;
+            font-weight: 500;
             color: {t['muted']};
             margin-top: 0.35rem;
         }}
@@ -244,10 +400,10 @@ def inject_swiss_styles(t: dict[str, str]) -> None:
             display: grid;
             grid-template-columns: repeat(2, minmax(0, 1fr));
             gap: 0.45rem 1rem;
-            border-left: 1px solid {t['border']};
+            border-left: 2px solid {t['border_strong']};
             padding-left: 1rem;
             font-family: 'JetBrains Mono', monospace;
-            font-size: 0.73rem;
+            font-size: 0.78rem;
         }}
 
         .meta-label {{
@@ -255,12 +411,13 @@ def inject_swiss_styles(t: dict[str, str]) -> None:
             text-transform: uppercase;
             letter-spacing: 0.08em;
             display: block;
-            font-size: 0.64rem;
+            font-size: 0.68rem;
+            font-weight: 600;
         }}
 
         .meta-val {{
             color: {t['ink']};
-            font-weight: 500;
+            font-weight: 600;
         }}
 
         /* Architectural KPI Cells */
@@ -287,11 +444,15 @@ def inject_swiss_styles(t: dict[str, str]) -> None:
         }}
 
         .kpi-accent-amber {{
-            border-top: 3px solid {t['accent_amber']} !important;
+            border-top: 3px solid {t['accent_ochre']} !important;
         }}
 
         .kpi-accent-mint {{
-            border-top: 3px solid {t['accent_mint']} !important;
+            border-top: 3px solid {t['accent_emerald']} !important;
+        }}
+
+        .kpi-accent-cobalt {{
+            border-top: 3px solid {t['accent_cobalt']} !important;
         }}
 
         .kpi-top {{
@@ -303,8 +464,8 @@ def inject_swiss_styles(t: dict[str, str]) -> None:
 
         .kpi-label {{
             font-family: 'JetBrains Mono', monospace;
-            font-size: 0.66rem;
-            font-weight: 500;
+            font-size: 0.70rem;
+            font-weight: 600;
             text-transform: uppercase;
             letter-spacing: 0.09em;
             color: {t['muted']};
@@ -312,8 +473,12 @@ def inject_swiss_styles(t: dict[str, str]) -> None:
 
         .kpi-index {{
             font-family: 'JetBrains Mono', monospace;
-            font-size: 0.65rem;
-            color: {t['muted']};
+            font-size: 0.64rem;
+            font-weight: 600;
+            background-color: {t['tag_bg']};
+            color: {t['tag_fg']};
+            padding: 1px 5px;
+            border-radius: 1px;
         }}
 
         .kpi-value {{
@@ -340,34 +505,37 @@ def inject_swiss_styles(t: dict[str, str]) -> None:
         }}
 
         .kpi-sub {{
-            font-size: 0.76rem;
+            font-size: 0.80rem;
+            font-weight: 500;
             color: {t['muted']};
             font-variant-numeric: tabular-nums;
         }}
 
-        .tone-vermilion {{ color: {t['accent_vermilion']}; font-weight: 600; }}
-        .tone-amber {{ color: {t['accent_amber']}; font-weight: 600; }}
-        .tone-mint {{ color: {t['accent_mint']}; font-weight: 600; }}
+        .tone-vermilion {{ color: {t['text_vermilion']}; font-weight: 600; }}
+        .tone-amber {{ color: {t['text_ochre']}; font-weight: 600; }}
+        .tone-mint {{ color: {t['text_emerald']}; font-weight: 600; }}
+        .tone-cobalt {{ color: {t['text_cobalt']}; font-weight: 600; }}
 
         /* Section Headings & Chart Titles */
         .section-heading {{
             font-family: 'Space Grotesk', sans-serif;
-            font-size: 1.15rem;
-            font-weight: 600;
+            font-size: 1.18rem;
+            font-weight: 700;
             letter-spacing: -0.02em;
             color: {t['ink']};
             margin: 0.35rem 0 0.2rem 0;
         }}
 
         .section-note {{
-            font-size: 0.84rem;
+            font-size: 0.86rem;
+            font-weight: 500;
             color: {t['muted']};
             margin-bottom: 0.95rem;
         }}
 
         .chart-label {{
             font-family: 'JetBrains Mono', monospace;
-            font-size: 0.74rem;
+            font-size: 0.76rem;
             font-weight: 600;
             text-transform: uppercase;
             letter-spacing: 0.08em;
@@ -384,9 +552,19 @@ def inject_swiss_styles(t: dict[str, str]) -> None:
             margin-bottom: 1.15rem;
         }}
 
+        [data-baseweb="tab-border"] {{
+            background-color: {t['border']} !important;
+        }}
+
+        [data-baseweb="tab-highlight"] {{
+            background-color: {t['accent_vermilion']} !important;
+            height: 3px !important;
+        }}
+
         button[data-baseweb="tab"] {{
             font-family: 'JetBrains Mono', monospace !important;
-            font-size: 0.78rem !important;
+            font-size: 0.80rem !important;
+            font-weight: 500 !important;
             text-transform: uppercase;
             letter-spacing: 0.07em;
             padding: 0.65rem 0.1rem;
@@ -395,36 +573,50 @@ def inject_swiss_styles(t: dict[str, str]) -> None:
 
         button[data-baseweb="tab"][aria-selected="true"] {{
             color: {t['ink']} !important;
-            font-weight: 600 !important;
+            font-weight: 700 !important;
         }}
 
-        /* Labels, Sliders, Inputs & Alerts */
+        /* Labels, Sliders & Alerts */
         .stSlider label, .stRadio label, .stMultiSelect label {{
             color: {t['ink']} !important;
             font-weight: 500;
         }}
 
+        [data-testid="stSlider"] [role="slider"] {{
+            background-color: {t['accent_vermilion']} !important;
+            border: 2px solid {t['bg']} !important;
+            box-shadow: 0 0 0 1px {t['border_strong']} !important;
+        }}
+
         [data-testid="stSliderThumbValue"],
-        [data-testid="stTickBarMin"],
-        [data-testid="stTickBarMax"],
         .stSlider p,
         .stSlider span {{
             color: {t['ink']} !important;
+            font-weight: 600 !important;
+        }}
+
+        [data-testid="stTickBarMin"],
+        [data-testid="stTickBarMax"] {{
+            color: {t['muted']} !important;
+            font-weight: 600 !important;
         }}
 
         [data-testid="stAlert"] {{
             background-color: {t['surface']} !important;
             border: 1px solid {t['border']} !important;
+            border-left: 4px solid {t['accent_ochre']} !important;
             border-radius: 2px !important;
             color: {t['ink']} !important;
         }}
 
-        [data-testid="stAlert"] p {{
+        [data-testid="stAlert"] p,
+        [data-testid="stAlert"] svg {{
             color: {t['ink']} !important;
+            fill: {t['ink']} !important;
         }}
 
         [data-testid="stDataFrame"] {{
-            border: 1px solid {t['border']};
+            border: 1.5px solid {t['border_strong']};
             border-radius: 2px;
             font-variant-numeric: tabular-nums;
         }}
@@ -456,11 +648,11 @@ def render_kpi_cell(
     muted: bool = False,
 ) -> None:
     cls = "kpi-cell-muted" if muted else "kpi-cell"
-    if accent in {"vermilion", "amber", "mint"}:
+    if accent in {"vermilion", "amber", "mint", "cobalt"}:
         cls += f" kpi-accent-{accent}"
     val_cls = "kpi-value-sm" if muted else "kpi-value"
     sub_cls = "kpi-sub"
-    if sub_tone in {"vermilion", "amber", "mint"}:
+    if sub_tone in {"vermilion", "amber", "mint", "cobalt"}:
         sub_cls += f" tone-{sub_tone}"
 
     st.markdown(
@@ -663,7 +855,7 @@ def style_swiss_chart(fig: go.Figure, t: dict[str, str]) -> go.Figure:
         title_text="",
         paper_bgcolor="rgba(0,0,0,0)",
         plot_bgcolor="rgba(0,0,0,0)",
-        font=dict(family="JetBrains Mono, Inter, sans-serif", size=11, color=t["ink"]),
+        font=dict(family="JetBrains Mono, Inter, sans-serif", size=12, color=t["ink"]),
         legend=dict(
             orientation="h",
             yanchor="bottom",
@@ -671,20 +863,20 @@ def style_swiss_chart(fig: go.Figure, t: dict[str, str]) -> go.Figure:
             xanchor="left",
             x=0.0,
             title_text="",
-            font=dict(color=t["ink"], size=11),
+            font=dict(color=t["ink"], size=12),
         ),
         hoverlabel=dict(
             bgcolor=t["surface"],
             bordercolor=t["border_strong"],
-            font=dict(color=t["ink"], family="JetBrains Mono, monospace", size=11),
+            font=dict(color=t["ink"], family="JetBrains Mono, monospace", size=12),
         ),
         margin=dict(t=44, b=40, l=56, r=20),
     )
     fig.update_xaxes(
         showgrid=False,
         linecolor=t["border"],
-        tickfont=dict(color=t["muted"]),
-        title_font=dict(color=t["muted"], size=11),
+        tickfont=dict(color=t["muted"], size=11),
+        title_font=dict(color=t["muted"], size=12),
         automargin=True,
         title_standoff=10,
     )
@@ -693,8 +885,8 @@ def style_swiss_chart(fig: go.Figure, t: dict[str, str]) -> go.Figure:
         gridcolor=t["grid"],
         zeroline=False,
         linecolor=t["border"],
-        tickfont=dict(color=t["muted"]),
-        title_font=dict(color=t["muted"], size=11),
+        tickfont=dict(color=t["muted"], size=11),
+        title_font=dict(color=t["muted"], size=12),
         automargin=True,
         title_standoff=12,
     )
@@ -931,12 +1123,12 @@ def render_markdown_tab(sku_df: pd.DataFrame, t: dict[str, str], currency: str, 
         color="Bucket",
         text="Label",
         color_discrete_map={
-            "Current Trapped Capital": t["accent_amber"],
-            "Projected Recovered Cash": t["accent_mint"],
+            "Current Trapped Capital": t["accent_ochre"],
+            "Projected Recovered Cash": t["accent_emerald"],
             "Remaining Trapped Capital": t["neutral_bar"],
         },
     )
-    fig_cap.update_traces(showlegend=False, textposition="outside", textfont=dict(color=t["ink"]))
+    fig_cap.update_traces(showlegend=False, textposition="outside", textfont=dict(color=t["ink"], size=12))
     style_swiss_chart(fig_cap, t)
     max_amt = float(cap_df["Amount"].max()) if not cap_df.empty else 0.0
     fig_cap.update_layout(
@@ -1007,10 +1199,10 @@ def render_assortment_tab(sku_df: pd.DataFrame, t: dict[str, str], currency: str
 
     cat_palette = [
         t["ink"],
-        t["accent_violet"],
-        t["accent_mint"],
+        t["accent_cobalt"],
+        t["accent_emerald"],
         t["accent_vermilion"],
-        t["accent_amber"],
+        t["accent_ochre"],
     ]
     fig_quad = px.scatter(
         scatter,
@@ -1032,7 +1224,7 @@ def render_assortment_tab(sku_df: pd.DataFrame, t: dict[str, str], currency: str
             "bubble_size": False,
         },
     )
-    fig_quad.update_traces(marker=dict(opacity=0.84, line=dict(width=1, color=t["bg"])))
+    fig_quad.update_traces(marker=dict(opacity=0.86, line=dict(width=1.2, color=t["bg"])))
     fig_quad.add_vline(x=QUADRANT_STR_BENCHMARK, line_dash="dot", line_color=t["crosshair"])
     fig_quad.add_hline(y=QUADRANT_GMROI_BENCHMARK, line_dash="dot", line_color=t["crosshair"])
 
@@ -1040,10 +1232,10 @@ def render_assortment_tab(sku_df: pd.DataFrame, t: dict[str, str], currency: str
     min_y = min(-0.35, float(scatter["gmroi"].min()) - 0.35)
 
     for qx, qy, qlabel, qcol in (
-        (98, max_y * 0.94, "STARS · HIGH STR / HIGH GMROI", t["accent_mint"]),
-        (2, max_y * 0.94, "CASH COWS · LOW STR / HIGH GMROI", t["accent_violet"]),
-        (98, min_y + 0.14, "TRAFFIC DRIVERS · HIGH STR / LOW GMROI", t["accent_amber"]),
-        (2, min_y + 0.14, "CAPITAL TRAPS · LOW STR / LOW GMROI", t["accent_vermilion"]),
+        (98, max_y * 0.94, "<b>STARS · HIGH STR / HIGH GMROI</b>", t["text_emerald"]),
+        (2, max_y * 0.94, "<b>CASH COWS · LOW STR / HIGH GMROI</b>", t["text_cobalt"]),
+        (98, min_y + 0.14, "<b>TRAFFIC DRIVERS · HIGH STR / LOW GMROI</b>", t["text_ochre"]),
+        (2, min_y + 0.14, "<b>CAPITAL TRAPS · LOW STR / LOW GMROI</b>", t["text_vermilion"]),
     ):
         fig_quad.add_annotation(
             x=qx,
@@ -1051,7 +1243,7 @@ def render_assortment_tab(sku_df: pd.DataFrame, t: dict[str, str], currency: str
             text=qlabel,
             showarrow=False,
             xanchor="right" if qx > 50 else "left",
-            font=dict(family="JetBrains Mono, monospace", size=10, color=qcol),
+            font=dict(family="JetBrains Mono, monospace", size=11, color=qcol),
         )
 
     style_swiss_chart(fig_quad, t)
@@ -1090,9 +1282,9 @@ def render_assortment_tab(sku_df: pd.DataFrame, t: dict[str, str], currency: str
                 color="Metric",
                 barmode="group",
                 text_auto=".1f",
-                color_discrete_map={"Sell-Through %": t["bar_primary"], "Gross Margin %": t["accent_mint"]},
+                color_discrete_map={"Sell-Through %": t["bar_primary"], "Gross Margin %": t["accent_emerald"]},
             )
-            fig_bar.update_traces(marker_line_width=0, textposition="outside", textfont=dict(color=t["ink"]))
+            fig_bar.update_traces(marker_line_width=0, textposition="outside", textfont=dict(color=t["ink"], size=11))
             style_swiss_chart(fig_bar, t)
             top_val = float(melted["Percent"].max()) if not melted.empty else 0.0
             fig_bar.update_layout(
@@ -1156,15 +1348,23 @@ def main() -> None:
     if not selected_cats or not selected_seasons or not selected_tiers:
         st.markdown(
             f"""
-            <div class="swiss-masthead">
-                <div>
-                    <div class="swiss-kicker">00 / Fashion Buying Workbench</div>
-                    <h1 class="swiss-title">SELVEDGE</h1>
-                    <div class="swiss-subtitle">Retail Sales &amp; Inventory Intelligence</div>
+            <div class="swiss-masthead-wrap">
+                <div class="swiss-reg-bar">
+                    <div class="swiss-reg-ink"></div>
+                    <div class="swiss-reg-vermilion"></div>
+                    <div class="swiss-reg-ochre"></div>
+                    <div class="swiss-reg-cobalt"></div>
                 </div>
-                <div class="swiss-meta-grid">
-                    <div><span class="meta-label">Window</span><span class="meta-val">90D POS</span></div>
-                    <div><span class="meta-label">Currency</span><span class="meta-val">{html.escape(curr_txt)}</span></div>
+                <div class="swiss-masthead">
+                    <div>
+                        <div class="swiss-kicker">00 / Fashion Buying Workbench</div>
+                        <h1 class="swiss-title">SELVEDGE</h1>
+                        <div class="swiss-subtitle">Retail Sales &amp; Inventory Intelligence</div>
+                    </div>
+                    <div class="swiss-meta-grid">
+                        <div><span class="meta-label">Window</span><span class="meta-val">90D POS</span></div>
+                        <div><span class="meta-label">Currency</span><span class="meta-val">{html.escape(curr_txt)}</span></div>
+                    </div>
                 </div>
             </div>
             """,
@@ -1177,17 +1377,25 @@ def main() -> None:
 
     st.markdown(
         f"""
-        <div class="swiss-masthead">
-            <div>
-                <div class="swiss-kicker">00 / Fashion Buying Workbench</div>
-                <h1 class="swiss-title">SELVEDGE</h1>
-                <div class="swiss-subtitle">Retail Sales &amp; Inventory Intelligence</div>
+        <div class="swiss-masthead-wrap">
+            <div class="swiss-reg-bar">
+                <div class="swiss-reg-ink"></div>
+                <div class="swiss-reg-vermilion"></div>
+                <div class="swiss-reg-ochre"></div>
+                <div class="swiss-reg-cobalt"></div>
             </div>
-            <div class="swiss-meta-grid">
-                <div><span class="meta-label">Categories</span><span class="meta-val">{html.escape(cat_txt)}</span></div>
-                <div><span class="meta-label">Seasons</span><span class="meta-val">{html.escape(sea_txt)}</span></div>
-                <div><span class="meta-label">Currency</span><span class="meta-val">{html.escape(curr_txt)}</span></div>
-                <div><span class="meta-label">Assortment</span><span class="meta-val">{len(sku_df)} SKUs · {html.escape(tier_txt)}</span></div>
+            <div class="swiss-masthead">
+                <div>
+                    <div class="swiss-kicker">00 / Fashion Buying Workbench</div>
+                    <h1 class="swiss-title">SELVEDGE</h1>
+                    <div class="swiss-subtitle">Retail Sales &amp; Inventory Intelligence</div>
+                </div>
+                <div class="swiss-meta-grid">
+                    <div><span class="meta-label">Categories</span><span class="meta-val">{html.escape(cat_txt)}</span></div>
+                    <div><span class="meta-label">Seasons</span><span class="meta-val">{html.escape(sea_txt)}</span></div>
+                    <div><span class="meta-label">Currency</span><span class="meta-val">{html.escape(curr_txt)}</span></div>
+                    <div><span class="meta-label">Assortment</span><span class="meta-val">{len(sku_df)} SKUs · {html.escape(tier_txt)}</span></div>
+                </div>
             </div>
         </div>
         """,
