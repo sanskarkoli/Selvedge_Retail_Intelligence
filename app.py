@@ -2,12 +2,18 @@
 
 from datetime import date
 import html
+from pathlib import Path
+import sys
 import time
 import numpy as np
 import pandas as pd
 import plotly.express as px
 import plotly.graph_objects as go
 import streamlit as st
+
+ROOT_DIR = Path(__file__).resolve().parent
+if str(ROOT_DIR) not in sys.path:
+    sys.path.insert(0, str(ROOT_DIR))
 
 from src.ingest import (
     DEFAULT_DATA_DIR,
